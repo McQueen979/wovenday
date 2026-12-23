@@ -1,19 +1,17 @@
-<h1 align="center">WovenDay · 织日</h1>
-
 <div align="center">
-一款使用 PyQt5 和 SQLite 构建的本地 Windows 应用程序及窗口使用情况追踪工具。
+
+# WovenDay · 织日
+
+**被细细织就的一日光阴** ——— 应用程序及窗口使用情况追踪记录工具。
+
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square)](#系统要求)[![Version](https://img.shields.io/badge/version-0.1.0-success?style=flat-square)](https://github.com/McQueen979/WovenDay/releases)
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#技术栈)
+[![PyQt5](https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white)](#技术栈)
+[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+
+**简体中文** | [English](README.en.md)
+
 </div>
-
-<p align="center">
-  <a href="#系统要求"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
-  <a href="#技术栈"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-  <a href="#技术栈"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PyQt5"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
-</p>
-
-<p align="center">
-  <strong>简体中文</strong> | <a href="README.en.md">English</a>
-</p>
 
 > **WovenDay** /ˈwoʊvən deɪ/ —— 被细细织就的一日光阴。把每天的窗口停留、切换与使用痕迹，织成一张时间谱。
 
