@@ -1,35 +1,56 @@
-# Schedule Tracker
+<h1 align="center">Schedule Tracker · 应用使用追踪器</h1>
 
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square)](#系统要求)
-[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#技术栈)
-[![PyQt5](https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white)](#技术栈)
-[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+<p align="center">
+  <a href="#系统要求"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
+  <a href="#技术栈"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
+  <a href="#技术栈"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PyQt5"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
+</p>
 
-简体中文 | [English](README.en.md)
+<p align="center">
+  <strong>简体中文</strong> | <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/day-view.png" alt="Schedule Tracker 日视图大图" width="100%">
+</p>
+
+## 目录
+
+<table width="100%">
+<tr>
+<td valign="top">
+<a href="#项目概述">项目概述</a><br>
+<a href="#功能特性">功能特性</a><br>
+<a href="#界面预览">界面预览</a><br>
+<a href="#系统架构">系统架构</a><br>
+<a href="#技术栈">技术栈</a><br>
+<a href="#系统要求">系统要求</a>
+</td>
+<td valign="top">
+<a href="#快速开始">快速开始</a><br>
+<a href="#使用说明">使用说明</a><br>
+<a href="#数据存储与隐私">数据存储与隐私</a><br>
+<a href="#构建与打包">构建与打包</a><br>
+<a href="#项目结构">项目结构</a><br>
+<a href="#配置说明">配置说明</a>
+</td>
+<td valign="top">
+<a href="#常见问题">常见问题</a><br>
+<a href="#已知限制">已知限制</a><br>
+<a href="#项目文档">项目文档</a><br>
+<a href="#贡献指南">贡献指南</a><br>
+<a href="#许可证">许可证</a><br>
+<a href="#致谢">致谢</a>
+</td>
+</tr>
+</table>
+
+## 项目概述
 
 Schedule Tracker 是一款面向 Windows 10/11 的本地桌面使用记录与统计工具。程序常驻系统托盘，以 1 秒为轮询间隔记录前台应用及窗口标题，按日和按周汇总使用时长，并提供时间轴、统计表、图表和多格式数据导出。
 
 所有运行数据均保存在本机 SQLite 数据库中。程序不依赖网络服务，不包含遥测、账号系统或数据上传功能。
-
-## 目录
-
-- [功能特性](#功能特性)
-- [界面预览](#界面预览)
-- [系统架构](#系统架构)
-- [技术栈](#技术栈)
-- [系统要求](#系统要求)
-- [快速开始](#快速开始)
-- [使用说明](#使用说明)
-- [数据存储与隐私](#数据存储与隐私)
-- [构建与打包](#构建与打包)
-- [项目结构](#项目结构)
-- [配置说明](#配置说明)
-- [常见问题](#常见问题)
-- [已知限制](#已知限制)
-- [项目文档](#项目文档)
-- [贡献指南](#贡献指南)
-- [许可证](#许可证)
-- [致谢](#致谢)
 
 ## 功能特性
 
@@ -84,13 +105,9 @@ Schedule Tracker 是一款面向 Windows 10/11 的本地桌面使用记录与统
 
 ## 界面预览
 
-| 日视图（粉色主题） | 周视图（薄荷绿主题） |
-| --- | --- |
-| ![日视图](docs/images/day-view.png) | ![周视图](docs/images/week-view.png) |
-
-| 周视图（黑色主题） | 主题设置 |
-| --- | --- |
-| ![黑色主题周视图](docs/images/week-view-dark.png) | ![主题设置](docs/images/theme-settings.png) |
+| 周视图（薄荷绿主题） | 周视图（黑色主题） | 主题设置 |
+| --- | --- | --- |
+| ![周视图](docs/images/week-view.png) | ![黑色主题周视图](docs/images/week-view-dark.png) | ![主题设置](docs/images/theme-settings.png) |
 
 ## 系统架构
 

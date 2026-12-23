@@ -1,35 +1,60 @@
-# Schedule Tracker
+<h1 align="center">Schedule Tracker · Application Usage Tracker</h1>
 
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square)](#requirements)
-[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#technology-stack)
-[![PyQt5](https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white)](#technology-stack)
-[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+<p align="center">
+  <a href="#requirements"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PyQt5"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
+</p>
 
-[简体中文](README.md) | English
+<p align="center">
+  <a href="README.md">简体中文</a> | <strong>English</strong>
+</p>
+
+<p align="center">
+  <strong>Name</strong>: The name <em>Schedule Tracker</em> refers to the time arrangement of application and document usage and the continuous recording of that activity. <em>Schedule</em> denotes how usage is distributed across time; <em>Tracker</em> denotes persistent tracking. The application aggregates duration by day and week so that daily time allocation can be reviewed, compared, and analyzed.
+</p>
+
+<p align="center">
+  <img src="docs/images/day-view.png" alt="Schedule Tracker day view" width="100%">
+</p>
+
+## Table of Contents
+
+<table width="100%">
+<tr>
+<td valign="top">
+<a href="#overview">Overview</a><br>
+<a href="#features">Features</a><br>
+<a href="#interface-preview">Interface Preview</a><br>
+<a href="#architecture">Architecture</a><br>
+<a href="#technology-stack">Technology Stack</a><br>
+<a href="#requirements">Requirements</a>
+</td>
+<td valign="top">
+<a href="#getting-started">Getting Started</a><br>
+<a href="#usage">Usage</a><br>
+<a href="#data-storage-and-privacy">Data Storage and Privacy</a><br>
+<a href="#build-and-packaging">Build and Packaging</a><br>
+<a href="#project-structure">Project Structure</a><br>
+<a href="#configuration">Configuration</a>
+</td>
+<td valign="top">
+<a href="#faq">FAQ</a><br>
+<a href="#known-limitations">Known Limitations</a><br>
+<a href="#documentation">Documentation</a><br>
+<a href="#contributing">Contributing</a><br>
+<a href="#license">License</a><br>
+<a href="#acknowledgements">Acknowledgements</a>
+</td>
+</tr>
+</table>
+
+## Overview
 
 Schedule Tracker is a local desktop usage recording and reporting application for Windows 10/11. It runs in the system tray, polls the foreground window at a 1-second interval, records application and window-title activity, aggregates duration by day and week, and provides timeline, tabular, chart, and export views.
 
 All runtime data is stored in a local SQLite database. The application does not depend on network services and contains no telemetry, account system, or data-upload functionality.
-
-## Table of Contents
-
-- [Features](#features)
-- [Interface Preview](#interface-preview)
-- [Architecture](#architecture)
-- [Technology Stack](#technology-stack)
-- [Requirements](#requirements)
-- [Getting Started](#getting-started)
-- [Usage](#usage)
-- [Data Storage and Privacy](#data-storage-and-privacy)
-- [Build and Packaging](#build-and-packaging)
-- [Project Structure](#project-structure)
-- [Configuration](#configuration)
-- [FAQ](#faq)
-- [Known Limitations](#known-limitations)
-- [Documentation](#documentation)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgements](#acknowledgements)
 
 ## Features
 
@@ -84,13 +109,9 @@ All runtime data is stored in a local SQLite database. The application does not 
 
 ## Interface Preview
 
-| Day view (pink theme) | Week view (mint theme) |
-| --- | --- |
-| ![Day view](docs/images/day-view.png) | ![Week view](docs/images/week-view.png) |
-
-| Week view (dark theme) | Theme settings |
-| --- | --- |
-| ![Dark theme week view](docs/images/week-view-dark.png) | ![Theme settings](docs/images/theme-settings.png) |
+| Week view (mint theme) | Week view (dark theme) | Theme settings |
+| --- | --- | --- |
+| ![Week view](docs/images/week-view.png) | ![Dark theme week view](docs/images/week-view-dark.png) | ![Theme settings](docs/images/theme-settings.png) |
 
 ## Architecture
 
