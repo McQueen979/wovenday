@@ -84,7 +84,7 @@ class TitleBar(QFrame):
         layout.addWidget(self.icon_label, 0, Qt.AlignVCenter)
 
         # 窗口标题
-        self.title_label = QLabel("Schedule Tracker")
+        self.title_label = QLabel("WovenDay · 织日")
         self.title_label.setStyleSheet(
             f"color: {self.theme_manager.text_primary}; font-weight: bold; font-size: 13px;"
         )
@@ -394,6 +394,7 @@ class MainWindow(QMainWindow):
         self.theme_manager = theme_manager
         self.exporter = DataExporter(db)
         self._storage_closed = False
+        self._migrate_legacy_autostart()
         self._init_ui()
         self._init_tray()
         self._init_refresh_timer()
@@ -403,7 +404,7 @@ class MainWindow(QMainWindow):
 
     def _init_ui(self):
         """初始化主界面（无边框 + 自定义标题栏）"""
-        self.setWindowTitle("Schedule Tracker - 应用使用追踪")
+        self.setWindowTitle("WovenDay · 织日 - 应用使用追踪")
         # 无边框窗口（保留任务栏图标、最大最小化按钮功能）
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint)
         self.setAttribute(Qt.WA_TranslucentBackground, False)
@@ -683,7 +684,8 @@ class MainWindow(QMainWindow):
 
     # ==================== 开机启动功能 ====================
 
-    AUTOSTART_VALUE_NAME = "ScheduleTracker"
+    AUTOSTART_VALUE_NAME = "WovenDay"
+    AUTOSTART_LEGACY_VALUE_NAMES = ("ScheduleTracker",)
     AUTOSTART_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
     AUTOSTART_APPROVED_KEY = (
         r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")
@@ -717,6 +719,23 @@ class MainWindow(QMainWindow):
         return saved_command.strip() == expected_command.strip()
 
     @classmethod
+    def _is_startup_approved_disabled(cls, value_name):
+        """检查指定启动项是否存在 Windows 任务管理器的禁用标记"""
+        import winreg
+
+        approved_key = None
+        try:
+            approved_key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, cls.AUTOSTART_APPROVED_KEY, 0, winreg.KEY_READ)
+            state, _ = winreg.QueryValueEx(approved_key, value_name)
+            return isinstance(state, (bytes, bytearray)) and bool(state and (state[0] & 1))
+        except OSError:
+            return False
+        finally:
+            if approved_key is not None:
+                winreg.CloseKey(approved_key)
+
+    @classmethod
     def _is_autostart_enabled(cls):
         """检查是否已设置开机启动，并排除任务管理器中的“已禁用”状态"""
         import winreg
@@ -737,32 +756,20 @@ class MainWindow(QMainWindow):
             return False
         if not cls._autostart_commands_match(value, cls._build_autostart_command()):
             return False
-
-        approved_key = None
-        try:
-            approved_key = winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER, cls.AUTOSTART_APPROVED_KEY, 0, winreg.KEY_READ)
-            state, _ = winreg.QueryValueEx(approved_key, cls.AUTOSTART_VALUE_NAME)
-            if isinstance(state, (bytes, bytearray)) and state and (state[0] & 1):
-                return False
-        except OSError:
-            pass
-        finally:
-            if approved_key is not None:
-                winreg.CloseKey(approved_key)
-        return True
+        return not cls._is_startup_approved_disabled(cls.AUTOSTART_VALUE_NAME)
 
     @classmethod
-    def _clear_startup_approved_override(cls):
+    def _clear_startup_approved_override(cls, value_name=None):
         """清除任务管理器留下的禁用标记，使新写入的 Run 项能够真正生效"""
         import winreg
 
+        value_name = value_name or cls.AUTOSTART_VALUE_NAME
         approved_key = None
         try:
             approved_key = winreg.OpenKey(
                 winreg.HKEY_CURRENT_USER, cls.AUTOSTART_APPROVED_KEY, 0, winreg.KEY_SET_VALUE)
             try:
-                winreg.DeleteValue(approved_key, cls.AUTOSTART_VALUE_NAME)
+                winreg.DeleteValue(approved_key, value_name)
             except FileNotFoundError:
                 pass
         except FileNotFoundError:
@@ -772,8 +779,84 @@ class MainWindow(QMainWindow):
                 winreg.CloseKey(approved_key)
 
     @classmethod
+    def _remove_legacy_autostart_entries(cls):
+        """清理旧版 ScheduleTracker 名称的启动项及禁用标记"""
+        import winreg
+
+        if not cls.AUTOSTART_LEGACY_VALUE_NAMES:
+            return
+        key = None
+        try:
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, cls.AUTOSTART_RUN_KEY, 0, winreg.KEY_SET_VALUE)
+            for legacy_name in cls.AUTOSTART_LEGACY_VALUE_NAMES:
+                try:
+                    winreg.DeleteValue(key, legacy_name)
+                except FileNotFoundError:
+                    pass
+        except FileNotFoundError:
+            pass
+        finally:
+            if key is not None:
+                winreg.CloseKey(key)
+        for legacy_name in cls.AUTOSTART_LEGACY_VALUE_NAMES:
+            cls._clear_startup_approved_override(legacy_name)
+
+    @classmethod
+    def _migrate_legacy_autostart(cls):
+        """迁移旧版启动项并修复因程序移动导致的启动路径失效"""
+        import sys
+        import winreg
+
+        if not getattr(sys, 'frozen', False) or not cls.AUTOSTART_LEGACY_VALUE_NAMES:
+            return
+        key = None
+        legacy_present = False
+        legacy_enabled = False
+        current_present = False
+        current_mismatch = False
+        expected_command = cls._build_autostart_command()
+        try:
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, cls.AUTOSTART_RUN_KEY, 0, winreg.KEY_READ)
+            for legacy_name in cls.AUTOSTART_LEGACY_VALUE_NAMES:
+                try:
+                    value, _ = winreg.QueryValueEx(key, legacy_name)
+                except OSError:
+                    continue
+                legacy_present = True
+                if value and not cls._is_startup_approved_disabled(legacy_name):
+                    legacy_enabled = True
+            try:
+                current_value, _ = winreg.QueryValueEx(key, cls.AUTOSTART_VALUE_NAME)
+                current_present = bool(current_value)
+                current_mismatch = (
+                    current_present
+                    and not cls._autostart_commands_match(current_value, expected_command))
+            except OSError:
+                pass
+        except OSError:
+            return
+        finally:
+            if key is not None:
+                winreg.CloseKey(key)
+
+        current_active = (
+            current_present
+            and not cls._is_startup_approved_disabled(cls.AUTOSTART_VALUE_NAME))
+        if not legacy_present and not (current_active and current_mismatch):
+            return
+        try:
+            if legacy_enabled or (current_active and current_mismatch):
+                cls._set_autostart(True)
+            else:
+                cls._remove_legacy_autostart_entries()
+        except OSError:
+            pass
+
+    @classmethod
     def _set_autostart(cls, enabled):
-        """设置或取消开机启动，同时清理系统的启动禁用标记"""
+        """设置或取消开机启动，同时清理系统的启动禁用标记和旧版启动项"""
         import winreg
 
         key = None
@@ -795,6 +878,7 @@ class MainWindow(QMainWindow):
                 except FileNotFoundError:
                     pass
                 cls._clear_startup_approved_override()
+            cls._remove_legacy_autostart_entries()
             return True, None
         except OSError as error:
             return False, f"{error}"
@@ -821,7 +905,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(title_label)
 
         # 复选框
-        checkbox = QCheckBox("开机时自动启动 Schedule Tracker")
+        checkbox = QCheckBox("开机时自动启动 WovenDay")
         checkbox.setChecked(self._is_autostart_enabled())
         layout.addWidget(checkbox)
 
@@ -916,7 +1000,7 @@ class MainWindow(QMainWindow):
         """初始化系统托盘图标，使程序可以最小化到托盘"""
         self.tray_icon = QSystemTrayIcon(self)
         self._update_tray_icon()
-        self.tray_icon.setToolTip("Schedule Tracker - 应用使用追踪")
+        self.tray_icon.setToolTip("WovenDay · 织日 - 应用使用追踪")
 
         tray_menu = QMenu()
         tray_menu.setStyleSheet(self.theme_manager.menu_style())

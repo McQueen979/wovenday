@@ -1,4 +1,4 @@
-<h1 align="center">Schedule Tracker · Application Usage Tracker</h1>
+<h1 align="center">WovenDay · Application Usage Tracker</h1>
 
 <p align="center">
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <strong>Name</strong>: The name <em>Schedule Tracker</em> refers to the time arrangement of application and document usage and the continuous recording of that activity. <em>Schedule</em> denotes how usage is distributed across time; <em>Tracker</em> denotes persistent tracking. The application aggregates duration by day and week so that daily time allocation can be reviewed, compared, and analyzed.
+  <strong>Name</strong>: The name <em>WovenDay</em> combines <em>woven</em>, the joining of threads into fabric, with <em>day</em>, the basic unit of daily activity. The application weaves fragmented application and document usage into daily and weekly records, giving the name the sense of assembling scattered time segments into a coherent pattern.
 </p>
 
 <p align="center">
-  <img src="docs/images/day-view.png" alt="Schedule Tracker day view" width="100%">
+  <img src="docs/images/day-view.png" alt="WovenDay day view" width="100%">
 </p>
 
 ## Table of Contents
@@ -52,7 +52,7 @@
 
 ## Overview
 
-Schedule Tracker is a local desktop usage recording and reporting application for Windows 10/11. It runs in the system tray, polls the foreground window at a 1-second interval, records application and window-title activity, aggregates duration by day and week, and provides timeline, tabular, chart, and export views.
+WovenDay is a local desktop usage recording and reporting application for Windows 10/11. It runs in the system tray, polls the foreground window at a 1-second interval, records application and window-title activity, aggregates duration by day and week, and provides timeline, tabular, chart, and export views.
 
 All runtime data is stored in a local SQLite database. The application does not depend on network services and contains no telemetry, account system, or data-upload functionality.
 
@@ -170,12 +170,12 @@ flowchart LR
 
 ### Portable Build
 
-1. Download `ScheduleTracker-Portable.zip` from GitHub Releases.
-2. Extract the archive to a writable directory, such as `D:\Tools\ScheduleTracker`.
-3. Run `ScheduleTracker.exe`.
+1. Download `WovenDay-Portable.zip` from GitHub Releases.
+2. Extract the archive to a writable directory, such as `D:\Tools\WovenDay`.
+3. Run `WovenDay.exe`.
 4. On first launch, the application creates `usage_data.db` and `settings.json` in the executable directory.
 
-The portable build stores the database and settings beside the executable. To upgrade, replace `ScheduleTracker.exe` and keep the existing `usage_data.db` and `settings.json`.
+The portable build stores the database and settings beside the executable. To upgrade, replace `WovenDay.exe` and keep the existing `usage_data.db` and `settings.json`.
 
 ### Running from Source
 
@@ -191,10 +191,10 @@ To build the executable:
 
 ```powershell
 pip install -r requirements-dev.txt
-pyinstaller --noconfirm --clean ScheduleTracker.spec
+pyinstaller --noconfirm --clean WovenDay.spec
 ```
 
-The build output is written to `dist\ScheduleTracker.exe`.
+The build output is written to `dist\WovenDay.exe`.
 
 ## Usage
 
@@ -232,9 +232,9 @@ Single-day and date-range exports support CSV, Excel, and JSON. Database copies 
 
 ### Startup Configuration
 
-Open “Startup Settings” from the settings menu and enable “Start Schedule Tracker on Windows startup”. The application writes the current user startup entry and removes any stale disabled marker left by Windows Task Manager.
+Open “Startup Settings” from the settings menu and enable “Start WovenDay on Windows startup”. The application writes the current user startup entry and removes any stale disabled marker left by Windows Task Manager.
 
-If `ScheduleTracker.exe` is moved to another directory, open the startup setting again and confirm it to update the registered executable path.
+If `WovenDay.exe` is moved to another directory, open the startup setting again and confirm it to update the registered executable path.
 
 ### System Tray
 
@@ -271,16 +271,16 @@ If `ScheduleTracker.exe` is moved to another directory, open the startup setting
 
 ## Build and Packaging
 
-The repository includes `ScheduleTracker.spec` for reproducible builds:
+The repository includes `WovenDay.spec` for reproducible builds:
 
 ```powershell
-pyinstaller --noconfirm --clean ScheduleTracker.spec
+pyinstaller --noconfirm --clean WovenDay.spec
 ```
 
 Equivalent manual command:
 
 ```powershell
-pyinstaller --noconfirm --onefile --windowed --name "ScheduleTracker" --icon "app_icon.ico" main.py
+pyinstaller --noconfirm --onefile --windowed --name "WovenDay" --icon "app_icon.ico" main.py
 ```
 
 Build output is written to `dist\`. Before publishing, remove any database, settings file, and personal export from the output directory so that only the executable and documentation are distributed.
@@ -302,7 +302,7 @@ Schedule/
 ├─ ui_day_view.py
 ├─ ui_week_view.py
 ├─ app_icon.ico
-├─ ScheduleTracker.spec
+├─ WovenDay.spec
 ├─ requirements.txt
 ├─ requirements-dev.txt
 ├─ 功能说明文档.md
@@ -361,7 +361,7 @@ Closing the main window hides it to the system tray and keeps the monitoring thr
 
 ### History is missing after restarting
 
-Verify that `usage_data.db` is in the same directory as `ScheduleTracker.exe`. If the application is stored in a protected directory such as `Program Files`, the database may not be writable; place the application in a user directory or another writable location.
+Verify that `usage_data.db` is in the same directory as `WovenDay.exe`. If the application is stored in a protected directory such as `Program Files`, the database may not be writable; place the application in a user directory or another writable location.
 
 ### Excel export fails
 
@@ -375,7 +375,7 @@ The portable build includes this dependency.
 
 ### How do I back up or migrate data
 
-Exit the application and copy `usage_data.db` and `settings.json`. Place both files in the same directory as `ScheduleTracker.exe` on the target machine. Alternatively, use “Database copy” under “Export Data”.
+Exit the application and copy `usage_data.db` and `settings.json`. Place both files in the same directory as `WovenDay.exe` on the target machine. Alternatively, use “Database copy” under “Export Data”.
 
 ### Recorded durations differ from system-level totals
 

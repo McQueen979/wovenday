@@ -1,4 +1,4 @@
-<h1 align="center">Schedule Tracker · 应用使用追踪器</h1>
+<h1 align="center">WovenDay · 织日</h1>
 
 <p align="center">
   <a href="#系统要求"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
@@ -12,7 +12,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/day-view.png" alt="Schedule Tracker 日视图大图" width="100%">
+  <strong>名称说明</strong>：WovenDay 可译为“织日”。<em>Woven</em> 表示编织、织合，<em>Day</em> 表示一天；软件将一天中零散的应用与文档使用片段整理为按日、按周的记录，如同将时间片段织成完整纹理。中文名称“织日”对应这一意象，产品定位为应用使用记录与统计工具。
+</p>
+
+<p align="center">
+  <img src="docs/images/day-view.png" alt="WovenDay 织日视图大图" width="100%">
 </p>
 
 ## 目录
@@ -48,7 +52,7 @@
 
 ## 项目概述
 
-Schedule Tracker 是一款面向 Windows 10/11 的本地桌面使用记录与统计工具。程序常驻系统托盘，以 1 秒为轮询间隔记录前台应用及窗口标题，按日和按周汇总使用时长，并提供时间轴、统计表、图表和多格式数据导出。
+WovenDay（织日）是一款面向 Windows 10/11 的本地桌面使用记录与统计工具。程序常驻系统托盘，以 1 秒为轮询间隔记录前台应用及窗口标题，按日和按周汇总使用时长，并提供时间轴、统计表、图表和多格式数据导出。
 
 所有运行数据均保存在本机 SQLite 数据库中。程序不依赖网络服务，不包含遥测、账号系统或数据上传功能。
 
@@ -168,12 +172,12 @@ flowchart LR
 
 ### 运行便携版
 
-1. 从 GitHub Releases 下载 `ScheduleTracker-Portable.zip`。
-2. 将压缩包解压到具有写权限的目录，例如 `D:\Tools\ScheduleTracker`。
-3. 运行 `ScheduleTracker.exe`。
+1. 从 GitHub Releases 下载 `WovenDay-Portable.zip`。
+2. 将压缩包解压到具有写权限的目录，例如 `D:\Tools\WovenDay`。
+3. 运行 `WovenDay.exe`。
 4. 首次运行会在程序所在目录创建 `usage_data.db` 和 `settings.json`。
 
-便携版将数据库和设置文件保存在 EXE 所在目录。升级时替换 `ScheduleTracker.exe` 即可，保留同目录下的 `usage_data.db` 和 `settings.json` 以继续使用历史数据。
+便携版将数据库和设置文件保存在 EXE 所在目录。升级时替换 `WovenDay.exe` 即可，保留同目录下的 `usage_data.db` 和 `settings.json` 以继续使用历史数据。
 
 ### 从源码运行
 
@@ -189,10 +193,10 @@ python main.py
 
 ```powershell
 pip install -r requirements-dev.txt
-pyinstaller --noconfirm --clean ScheduleTracker.spec
+pyinstaller --noconfirm --clean WovenDay.spec
 ```
 
-构建产物位于 `dist\ScheduleTracker.exe`。
+构建产物位于 `dist\WovenDay.exe`。
 
 ## 使用说明
 
@@ -230,9 +234,9 @@ pyinstaller --noconfirm --clean ScheduleTracker.spec
 
 ### 开机启动
 
-从设置菜单打开“开机启动设置”，勾选“开机时自动启动 Schedule Tracker”并确认。程序写入当前用户启动项，同时清除 Windows 任务管理器中可能遗留的禁用标记。
+从设置菜单打开“开机启动设置”，勾选“开机时自动启动 WovenDay”并确认。程序写入当前用户启动项，同时清除 Windows 任务管理器中可能遗留的禁用标记。
 
-如移动了 `ScheduleTracker.exe` 所在目录，需要重新打开该设置并确认一次，以更新启动路径。
+如移动了 `WovenDay.exe` 所在目录，需要重新打开该设置并确认一次，以更新启动路径。
 
 ### 系统托盘
 
@@ -269,16 +273,16 @@ pyinstaller --noconfirm --clean ScheduleTracker.spec
 
 ## 构建与打包
 
-仓库提供 `ScheduleTracker.spec` 作为可复现构建配置：
+仓库提供 `WovenDay.spec` 作为可复现构建配置：
 
 ```powershell
-pyinstaller --noconfirm --clean ScheduleTracker.spec
+pyinstaller --noconfirm --clean WovenDay.spec
 ```
 
 等价的手动命令：
 
 ```powershell
-pyinstaller --noconfirm --onefile --windowed --name "ScheduleTracker" --icon "app_icon.ico" main.py
+pyinstaller --noconfirm --onefile --windowed --name "WovenDay" --icon "app_icon.ico" main.py
 ```
 
 构建产物位于 `dist\`。发布前建议删除同目录中的数据库、设置文件和个人导出文件，仅分发可执行程序和说明文档。
@@ -300,7 +304,7 @@ Schedule/
 ├─ ui_day_view.py
 ├─ ui_week_view.py
 ├─ app_icon.ico
-├─ ScheduleTracker.spec
+├─ WovenDay.spec
 ├─ requirements.txt
 ├─ requirements-dev.txt
 ├─ 功能说明文档.md
@@ -359,7 +363,7 @@ Schedule/
 
 ### 重启后没有历史数据
 
-确认 `usage_data.db` 位于 `ScheduleTracker.exe` 所在目录。若程序放在 `Program Files` 等受保护目录，数据库可能无法写入；建议将程序放在用户目录或具有写权限的工具目录。
+确认 `usage_data.db` 位于 `WovenDay.exe` 所在目录。若程序放在 `Program Files` 等受保护目录，数据库可能无法写入；建议将程序放在用户目录或具有写权限的工具目录。
 
 ### Excel 导出失败
 
@@ -373,7 +377,7 @@ pip install openpyxl
 
 ### 如何备份或迁移数据
 
-退出程序后复制 `usage_data.db` 和 `settings.json`。在新位置将两个文件与 `ScheduleTracker.exe` 放在同一目录即可继续使用。也可以使用“导出数据”中的“数据库副本”功能生成备份。
+退出程序后复制 `usage_data.db` 和 `settings.json`。在新位置将两个文件与 `WovenDay.exe` 放在同一目录即可继续使用。也可以使用“导出数据”中的“数据库副本”功能生成备份。
 
 ### 使用时长与系统记录存在差异
 

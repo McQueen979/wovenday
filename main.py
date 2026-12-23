@@ -1,5 +1,5 @@
 """
-Schedule Tracker - 应用使用追踪程序入口
+WovenDay - 应用使用追踪程序入口
 启动后台监控和主界面
 """
 
@@ -65,6 +65,8 @@ def main():
     """程序主函数，初始化并启动应用"""
     # 创建Qt应用实例
     app = QApplication(sys.argv)
+    app.setApplicationName("WovenDay")
+    app.setApplicationDisplayName("WovenDay · 织日")
 
     # 初始化数据库
     db = Database()
