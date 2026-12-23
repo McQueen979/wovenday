@@ -1,6 +1,8 @@
 <h1 align="center">WovenDay · 织日</h1>
 
+<div align="center">
 一款使用 PyQt5 和 SQLite 构建的本地 Windows 应用程序及窗口使用情况追踪工具。
+</div>
 
 <p align="center">
   <a href="#系统要求"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
