@@ -1,5 +1,7 @@
 <h1 align="center">WovenDay · 织日</h1>
 
+一款使用 PyQt5 和 SQLite 构建的本地 Windows 应用程序及窗口使用情况追踪工具。
+
 <p align="center">
   <a href="#系统要求"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
   <a href="#技术栈"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
@@ -11,9 +13,7 @@
   <strong>简体中文</strong> | <a href="README.en.md">English</a>
 </p>
 
-<p align="center">
-  <strong>名称说明</strong>：WovenDay 可译为“织日”。<em>Woven</em> 表示编织、织合，<em>Day</em> 表示一天；软件将一天中零散的应用与文档使用片段整理为按日、按周的记录，如同将时间片段织成完整纹理。中文名称“织日”对应这一意象，产品定位为应用使用记录与统计工具。
-</p>
+> **WovenDay** /ˈwoʊvən deɪ/ —— 被细细织就的一日光阴。把每天的窗口停留、切换与使用痕迹，织成一张时间谱。
 
 <p align="center">
   <img src="docs/images/day-view.png" alt="WovenDay 织日视图大图" width="100%">
@@ -109,8 +109,8 @@ WovenDay（织日）是一款面向 Windows 10/11 的本地桌面使用记录与
 
 ## 界面预览
 
-| 周视图（薄荷绿主题） | 周视图（黑色主题） | 主题设置 |
-| --- | --- | --- |
+| 周视图（薄荷绿主题）                 | 周视图（黑色主题）                                | 主题设置                                    |
+| ------------------------------------ | ------------------------------------------------- | ------------------------------------------- |
 | ![周视图](docs/images/week-view.png) | ![黑色主题周视图](docs/images/week-view-dark.png) | ![主题设置](docs/images/theme-settings.png) |
 
 ## 系统架构
@@ -132,32 +132,32 @@ flowchart LR
 
 主要模块职责如下：
 
-| 模块 | 职责 |
-| --- | --- |
-| `main.py` | 创建应用、数据库、设置、主题和监控器，启动 Qt 事件循环 |
-| `monitor.py` | 轮询前台窗口、维护活动记录、处理空闲和媒体应用规则、线程安全停止 |
-| `database.py` | 创建 SQLite 表结构，维护应用、使用记录、窗口标题和电脑状态数据 |
-| `ui_main.py` | 主窗口、导航、主题设置、导出、开机启动、托盘和安全退出 |
-| `ui_day_view.py` | 日视图、时间轴、文档使用详情、应用使用统计 |
-| `ui_week_view.py` | 周视图、统计表、条形图/折线图和悬停提示 |
-| `exporter.py` | CSV、Excel、JSON 和 SQLite 数据库副本导出 |
-| `theme.py` | 四套主题配色与 QSS 样式生成 |
-| `settings.py` | `settings.json` 读写和布局持久化 |
-| `icon_extractor.py` | 从可执行文件提取图标和主色调 |
-| `color_manager.py` | 图标提取失败时的回退颜色分配 |
-| `calendar_popup.py` | 自定义日历弹窗 |
+| 模块                | 职责                                                             |
+| ------------------- | ---------------------------------------------------------------- |
+| `main.py`           | 创建应用、数据库、设置、主题和监控器，启动 Qt 事件循环           |
+| `monitor.py`        | 轮询前台窗口、维护活动记录、处理空闲和媒体应用规则、线程安全停止 |
+| `database.py`       | 创建 SQLite 表结构，维护应用、使用记录、窗口标题和电脑状态数据   |
+| `ui_main.py`        | 主窗口、导航、主题设置、导出、开机启动、托盘和安全退出           |
+| `ui_day_view.py`    | 日视图、时间轴、文档使用详情、应用使用统计                       |
+| `ui_week_view.py`   | 周视图、统计表、条形图/折线图和悬停提示                          |
+| `exporter.py`       | CSV、Excel、JSON 和 SQLite 数据库副本导出                        |
+| `theme.py`          | 四套主题配色与 QSS 样式生成                                      |
+| `settings.py`       | `settings.json` 读写和布局持久化                                 |
+| `icon_extractor.py` | 从可执行文件提取图标和主色调                                     |
+| `color_manager.py`  | 图标提取失败时的回退颜色分配                                     |
+| `calendar_popup.py` | 自定义日历弹窗                                                   |
 
 ## 技术栈
 
-| 技术 | 用途 |
-| --- | --- |
-| Python 3.11 | 编程语言 |
-| PyQt5 | 桌面图形界面 |
-| SQLite | 本地数据存储 |
-| pywin32 | Windows 窗口和进程 API |
-| psutil | 进程信息读取 |
-| matplotlib | 条形图和折线图 |
-| openpyxl | Excel 导出 |
+| 技术        | 用途                          |
+| ----------- | ----------------------------- |
+| Python 3.11 | 编程语言                      |
+| PyQt5       | 桌面图形界面                  |
+| SQLite      | 本地数据存储                  |
+| pywin32     | Windows 窗口和进程 API        |
+| psutil      | 进程信息读取                  |
+| matplotlib  | 条形图和折线图                |
+| openpyxl    | Excel 导出                    |
 | PyInstaller | 单文件 Windows 可执行程序构建 |
 
 ## 系统要求
@@ -224,11 +224,11 @@ pyinstaller --noconfirm --clean WovenDay.spec
 
 从设置菜单打开“导出数据”，选择以下内容：
 
-| 导出内容 | 说明 |
-| --- | --- |
-| 单日数据 | 导出指定日期的应用统计和文档使用详情 |
-| 日期范围 | 导出起止日期范围内的应用统计、每日详情和文档详情 |
-| 数据库副本 | 导出完整 SQLite 数据库文件，可用于备份或迁移 |
+| 导出内容   | 说明                                             |
+| ---------- | ------------------------------------------------ |
+| 单日数据   | 导出指定日期的应用统计和文档使用详情             |
+| 日期范围   | 导出起止日期范围内的应用统计、每日详情和文档详情 |
+| 数据库副本 | 导出完整 SQLite 数据库文件，可用于备份或迁移     |
 
 单日和日期范围支持 CSV、Excel、JSON 三种格式；数据库副本保存为 `.db` 文件。
 
@@ -249,19 +249,19 @@ pyinstaller --noconfirm --clean WovenDay.spec
 
 ### 本地文件
 
-| 文件 | 默认位置 | 说明 |
-| --- | --- | --- |
-| `usage_data.db` | EXE 所在目录 / 项目根目录 | SQLite 数据库 |
+| 文件            | 默认位置                  | 说明                         |
+| --------------- | ------------------------- | ---------------------------- |
+| `usage_data.db` | EXE 所在目录 / 项目根目录 | SQLite 数据库                |
 | `settings.json` | EXE 所在目录 / 项目根目录 | 主题、最小记录阈值和界面布局 |
 
 ### 数据库表结构
 
-| 表 | 内容 |
-| --- | --- |
-| `apps` | 应用名称、主题颜色、可执行文件路径 |
-| `app_usage` | 应用使用时间段与持续时长 |
-| `window_titles` | 窗口标题、使用时间段与持续时长 |
-| `computer_usage` | 电脑活跃/空闲状态记录 |
+| 表               | 内容                               |
+| ---------------- | ---------------------------------- |
+| `apps`           | 应用名称、主题颜色、可执行文件路径 |
+| `app_usage`      | 应用使用时间段与持续时长           |
+| `window_titles`  | 窗口标题、使用时间段与持续时长     |
+| `computer_usage` | 电脑活跃/空闲状态记录              |
 
 ### 隐私说明
 
@@ -343,13 +343,13 @@ Schedule/
 }
 ```
 
-| 字段 | 说明 |
-| --- | --- |
-| `theme` | 当前主题：`pink`、`mint`、`white`、`black` |
-| `min_duration` | 最小记录阈值，单位为秒；短于该阈值的应用切换会合并 |
-| `day_doc_table_col_widths` | 文档详情表列宽 |
-| `day_stats_table_col_widths` | 当天应用统计表列宽 |
-| `day_splitter_sizes` | 日视图左右分栏宽度 |
+| 字段                         | 说明                                               |
+| ---------------------------- | -------------------------------------------------- |
+| `theme`                      | 当前主题：`pink`、`mint`、`white`、`black`         |
+| `min_duration`               | 最小记录阈值，单位为秒；短于该阈值的应用切换会合并 |
+| `day_doc_table_col_widths`   | 文档详情表列宽                                     |
+| `day_stats_table_col_widths` | 当天应用统计表列宽                                 |
+| `day_splitter_sizes`         | 日视图左右分栏宽度                                 |
 
 ## 常见问题
 
@@ -419,7 +419,7 @@ pip install openpyxl
 
 ## 许可证
 
-本项目采用 [MIT License](LICENSE) 开源。
+[MIT](LICENSE) © 2026 McQueen979
 
 ## 致谢
 
