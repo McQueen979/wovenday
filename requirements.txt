@@ -1,0 +1,5 @@
+PyQt5>=5.15
+pywin32>=305
+psutil>=5.9
+matplotlib>=3.5
+openpyxl>=3.0

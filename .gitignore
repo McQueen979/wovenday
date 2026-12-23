@@ -1,0 +1,52 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Build and packaging outputs
+build/
+dist/
+release/
+*.exe
+*.msi
+*.zip
+*.7z
+*.rar
+*.manifest
+
+# Runtime data and local configuration
+usage_data.db
+usage_data.db-journal
+usage_data.db-wal
+usage_data.db-shm
+*.db
+*.sqlite
+*.sqlite3
+settings.json
+debug.log
+*.log
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE and operating-system files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Internal working notes and third-party design references
+/产品需求文档.md
+/UI/
+/说明/
