@@ -13,7 +13,7 @@
 
 </div>
 
-> **WovenDay** /ˈwoʊvən deɪ/ —— 被细细织就的一日光阴。把每天的窗口停留、切换与使用痕迹，织成一张时间谱。
+> **WovenDay** /ˈwoʊvən deɪ/ —— 交织的光阴。把每天的窗口停留、切换与使用痕迹，织成一张时间谱。
 
 <p align="center">
   <img src="docs/images/day-view.png" alt="WovenDay 织日视图大图" width="100%">

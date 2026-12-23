@@ -1,25 +1,25 @@
-<h1 align="center">WovenDay · Application Usage Tracker</h1>
+<div align="center">
 
-<p align="center">
-  <a href="#requirements"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square" alt="Platform"></a>
-  <a href="#technology-stack"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-  <a href="#technology-stack"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PyQt5"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
-</p>
+# WovenDay · 织日
 
-<p align="center">
-  <a href="README.md">简体中文</a> | <strong>English</strong>
-</p>
+**Time, finely woven** — an application and window usage tracking tool.
 
-<p align="center">
-  <strong>Name</strong>: The name <em>WovenDay</em> combines <em>woven</em>, the joining of threads into fabric, with <em>day</em>, the basic unit of daily activity. The application weaves fragmented application and document usage into daily and weekly records, giving the name the sense of assembling scattered time segments into a coherent pattern.
-</p>
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square)](#requirements)[![Version](https://img.shields.io/badge/version-0.1.0-success?style=flat-square)](https://github.com/McQueen979/WovenDay/releases)
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#technology-stack)
+[![PyQt5](https://img.shields.io/badge/GUI-PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white)](#technology-stack)
+[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+
+**English** | [简体中文](README.md)
+
+</div>
+
+> **WovenDay** /ˈwoʊvən deɪ/ — woven time. The name joins _woven_, the uniting of threads into fabric, with _day_: daily window dwell, switches, and usage traces are woven into a single time spectrum.
 
 <p align="center">
   <img src="docs/images/day-view.png" alt="WovenDay day view" width="100%">
 </p>
 
-## Table of Contents
+## Contents
 
 <table width="100%">
 <tr>
@@ -109,8 +109,8 @@ All runtime data is stored in a local SQLite database. The application does not 
 
 ## Interface Preview
 
-| Week view (mint theme) | Week view (dark theme) | Theme settings |
-| --- | --- | --- |
+| Week view (mint theme)                  | Week view (dark theme)                                  | Theme settings                                    |
+| --------------------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
 | ![Week view](docs/images/week-view.png) | ![Dark theme week view](docs/images/week-view-dark.png) | ![Theme settings](docs/images/theme-settings.png) |
 
 ## Architecture
@@ -130,32 +130,32 @@ flowchart LR
     WEEK --> UI
 ```
 
-| Module | Responsibility |
-| --- | --- |
-| `main.py` | Creates the application, database, settings, theme manager, and monitor; starts the Qt event loop |
-| `monitor.py` | Polls the foreground window, maintains active records, evaluates idle and media rules, and stops the worker thread safely |
-| `database.py` | Creates the SQLite schema and manages application, usage, window-title, and computer-state records |
-| `ui_main.py` | Main window, navigation, theme settings, export, startup configuration, tray integration, and shutdown |
-| `ui_day_view.py` | Day view, timeline, document usage table, and application usage table |
-| `ui_week_view.py` | Week view, usage table, bar/line charts, and hover tooltips |
-| `exporter.py` | CSV, Excel, JSON, and SQLite database-copy export |
-| `theme.py` | Theme color definitions and QSS style generation |
-| `settings.py` | Read/write access to `settings.json` and layout persistence |
-| `icon_extractor.py` | Icon and dominant-color extraction from executable files |
-| `color_manager.py` | Fallback color assignment when icon extraction fails |
-| `calendar_popup.py` | Custom calendar popup component |
+| Module              | Responsibility                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `main.py`           | Creates the application, database, settings, theme manager, and monitor; starts the Qt event loop                         |
+| `monitor.py`        | Polls the foreground window, maintains active records, evaluates idle and media rules, and stops the worker thread safely |
+| `database.py`       | Creates the SQLite schema and manages application, usage, window-title, and computer-state records                        |
+| `ui_main.py`        | Main window, navigation, theme settings, export, startup configuration, tray integration, and shutdown                    |
+| `ui_day_view.py`    | Day view, timeline, document usage table, and application usage table                                                     |
+| `ui_week_view.py`   | Week view, usage table, bar/line charts, and hover tooltips                                                               |
+| `exporter.py`       | CSV, Excel, JSON, and SQLite database-copy export                                                                         |
+| `theme.py`          | Theme color definitions and QSS style generation                                                                          |
+| `settings.py`       | Read/write access to `settings.json` and layout persistence                                                               |
+| `icon_extractor.py` | Icon and dominant-color extraction from executable files                                                                  |
+| `color_manager.py`  | Fallback color assignment when icon extraction fails                                                                      |
+| `calendar_popup.py` | Custom calendar popup component                                                                                           |
 
 ## Technology Stack
 
-| Technology | Purpose |
-| --- | --- |
-| Python 3.11 | Programming language |
-| PyQt5 | Desktop graphical interface |
-| SQLite | Local data storage |
-| pywin32 | Windows window and process APIs |
-| psutil | Process information access |
-| matplotlib | Bar charts and line charts |
-| openpyxl | Excel export |
+| Technology  | Purpose                              |
+| ----------- | ------------------------------------ |
+| Python 3.11 | Programming language                 |
+| PyQt5       | Desktop graphical interface          |
+| SQLite      | Local data storage                   |
+| pywin32     | Windows window and process APIs      |
+| psutil      | Process information access           |
+| matplotlib  | Bar charts and line charts           |
+| openpyxl    | Excel export                         |
 | PyInstaller | Single-file Windows executable build |
 
 ## Requirements
@@ -222,11 +222,11 @@ Open “Theme Settings” from the settings menu and select pink, mint, white, o
 
 Open “Export Data” from the settings menu and choose one of the following scopes:
 
-| Scope | Description |
-| --- | --- |
-| Single day | Exports application statistics and document details for one date |
-| Date range | Exports application statistics, daily details, and document details for the selected range |
-| Database copy | Exports the complete SQLite database for backup or migration |
+| Scope         | Description                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------ |
+| Single day    | Exports application statistics and document details for one date                           |
+| Date range    | Exports application statistics, daily details, and document details for the selected range |
+| Database copy | Exports the complete SQLite database for backup or migration                               |
 
 Single-day and date-range exports support CSV, Excel, and JSON. Database copies are saved as `.db` files.
 
@@ -247,19 +247,19 @@ If `WovenDay.exe` is moved to another directory, open the startup setting again 
 
 ### Local Files
 
-| File | Default Location | Description |
-| --- | --- | --- |
-| `usage_data.db` | Executable directory / project root | SQLite database |
+| File            | Default Location                    | Description                                         |
+| --------------- | ----------------------------------- | --------------------------------------------------- |
+| `usage_data.db` | Executable directory / project root | SQLite database                                     |
 | `settings.json` | Executable directory / project root | Theme, minimum-duration threshold, and layout state |
 
 ### Database Schema
 
-| Table | Contents |
-| --- | --- |
-| `apps` | Application name, theme color, and executable path |
-| `app_usage` | Application usage intervals and durations |
-| `window_titles` | Window titles, usage intervals, and durations |
-| `computer_usage` | Active and idle computer-state records |
+| Table            | Contents                                           |
+| ---------------- | -------------------------------------------------- |
+| `apps`           | Application name, theme color, and executable path |
+| `app_usage`      | Application usage intervals and durations          |
+| `window_titles`  | Window titles, usage intervals, and durations      |
+| `computer_usage` | Active and idle computer-state records             |
 
 ### Privacy Notes
 
@@ -341,13 +341,13 @@ The following files and directories are local development or runtime artifacts a
 }
 ```
 
-| Field | Description |
-| --- | --- |
-| `theme` | Active theme: `pink`, `mint`, `white`, or `black` |
-| `min_duration` | Minimum duration threshold in seconds; shorter application switches are merged |
-| `day_doc_table_col_widths` | Column widths for the document details table |
-| `day_stats_table_col_widths` | Column widths for the daily application statistics table |
-| `day_splitter_sizes` | Left/right splitter sizes in the day view |
+| Field                        | Description                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| `theme`                      | Active theme: `pink`, `mint`, `white`, or `black`                              |
+| `min_duration`               | Minimum duration threshold in seconds; shorter application switches are merged |
+| `day_doc_table_col_widths`   | Column widths for the document details table                                   |
+| `day_stats_table_col_widths` | Column widths for the daily application statistics table                       |
+| `day_splitter_sizes`         | Left/right splitter sizes in the day view                                      |
 
 ## FAQ
 
