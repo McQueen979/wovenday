@@ -3,3 +3,4 @@ pywin32>=305
 psutil>=5.9
 matplotlib>=3.5
 openpyxl>=3.0
+pycaw>=20240210

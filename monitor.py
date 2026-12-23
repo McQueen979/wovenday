@@ -22,10 +22,12 @@ class WindowMonitor:
 
     # 监控轮询间隔（秒）
     POLL_INTERVAL = 1
-    # 电脑空闲判定阈值（秒），超过此时间无键鼠操作视为空闲
-    IDLE_THRESHOLD = 180  # 3分钟
+    # 键鼠空闲判定阈值（秒），超过此时间无输入视为空闲，不再记录普通应用
+    IDLE_THRESHOLD = 120
+    # 两次轮询间隔超过此值视为系统休眠或进程卡顿，避免把休眠时间计入使用时长
+    LOOP_GAP_THRESHOLD = 15
 
-    # 媒体播放类应用列表（空闲时仍继续记录）
+    # 媒体播放类应用列表（空闲时若确实在播放音频/视频仍继续记录）
     MEDIA_APPS = {
         # 视频播放器
         "vlc.exe", "potplayer.exe", "potplayermini64.exe", "potplayermini.exe",
@@ -38,6 +40,11 @@ class WindowMonitor:
         # 直播/会议（长时间观看不操作）
         "zoom.exe", "dingtalk.exe", "wemeet.exe", "lark.exe",
         "teams.exe", "skype.exe",
+    }
+
+    BROWSER_APPS = {
+        "chrome.exe", "firefox.exe", "msedge.exe", "opera.exe",
+        "brave.exe", "vivaldi.exe", "iexplore.exe",
     }
 
     # 窗口标题中包含这些关键词时，视为正在播放媒体
@@ -76,9 +83,17 @@ class WindowMonitor:
         self._prev_start_time = None
         # 电脑使用状态追踪
         self._computer_usage_id = None
+        self._computer_start_time = None
         self._computer_active = False
         # 空闲暂停追踪
         self._idle_paused = False
+        # 当前记录是否因空闲期间仍在播放媒体而保持记录
+        self._media_idle_kept = False
+        # 上一次轮询时间，用于检测系统休眠造成的长时间中断
+        self._last_tick = None
+        # 音频会话工具类（首次空闲时惰性加载）
+        self._audio_utilities = None
+        self._audio_import_failed = False
         # 当前日期（用于跨天检测）
         self._current_date = datetime.now().strftime("%Y-%m-%d")
 
@@ -100,172 +115,379 @@ class WindowMonitor:
             if self._thread:
                 self._thread.join()
                 self._thread = None
-            self._close_current_records()
-            self._close_computer_record()
+            now = datetime.now()
+            self._close_current_records(now)
+            self._close_computer_record(now)
 
     def _monitor_loop(self):
         """监控主循环，在独立线程中运行"""
         # 初始化COM（Windows组件对象模型），用于win32gui调用
         pythoncom.CoInitialize()
         try:
-            # 初始化电脑使用状态
-            self._init_computer_state()
+            now = datetime.now()
+            self._last_tick = now
+            self._current_date = now.strftime("%Y-%m-%d")
+            self._init_computer_state(now)
             while self._running and not self._stop_event.is_set():
                 try:
-                    self._check_day_change()
-                    self._check_active_window()
-                    self._check_computer_idle()
-                    self._update_current_records()
+                    now = datetime.now()
+                    if self._last_tick is not None:
+                        gap = (now - self._last_tick).total_seconds()
+                        if gap > self.LOOP_GAP_THRESHOLD:
+                            self._handle_system_gap(self._last_tick, now)
+                    self._last_tick = now
+                    self._check_day_change(now)
+                    self._update_state(now)
+                    self._update_current_records(now)
                 except Exception as e:
                     print(f"监控出错: {e}")
                 self._stop_event.wait(self.POLL_INTERVAL)
         finally:
             pythoncom.CoUninitialize()
 
-    def _update_current_records(self):
+    def _update_current_records(self, now=None):
         """每轮轮询刷新正在使用的时长，供统计和时间轴实时显示"""
         if self._current_start_time is None:
             return
-        duration = max(0, (datetime.now() - self._current_start_time).total_seconds())
+        now = now or datetime.now()
+        duration = max(0, (now - self._current_start_time).total_seconds())
         self.db.update_usage_progress(
             self._current_usage_id, self._current_title_id, duration)
 
-    def _close_computer_record(self):
-        """结束当前电脑状态记录"""
+    def _start_computer_segment(self, start_time, active):
+        """开始一段电脑使用状态记录"""
+        self._computer_active = active
+        self._computer_start_time = start_time
+        self._computer_usage_id = self.db.start_computer_usage(
+            start_time.strftime("%Y-%m-%d"),
+            start_time.strftime("%H:%M:%S"),
+            active,
+        )
+
+    def _end_computer_segment(self, end_time):
+        """在指定时间结束当前电脑状态记录"""
         if not self._computer_usage_id:
+            self._computer_start_time = None
             return
-        now = datetime.now()
-        start_time = self.db.get_computer_usage_start_time(self._computer_usage_id)
-        if start_time:
-            try:
-                start = datetime.strptime(
-                    f"{self._current_date} {start_time}", "%Y-%m-%d %H:%M:%S")
-                duration = max(0, (now - start).total_seconds())
-            except ValueError:
-                duration = 0
+        if self._computer_start_time:
+            duration = max(0, (end_time - self._computer_start_time).total_seconds())
         else:
             duration = 0
         self.db.end_computer_usage(
-            self._computer_usage_id, now.strftime("%H:%M:%S"), duration)
+            self._computer_usage_id, end_time.strftime("%H:%M:%S"), duration)
         self._computer_usage_id = None
+        self._computer_start_time = None
 
-    def _init_computer_state(self):
+    def _close_computer_record(self, now=None):
+        """结束当前电脑状态记录"""
+        self._end_computer_segment(now or datetime.now())
+
+    def _set_computer_active(self, active, transition_time):
+        """在指定时间切换电脑活跃/空闲状态"""
+        if self._computer_usage_id and self._computer_active == active:
+            return
+        if self._computer_usage_id:
+            end_time = transition_time
+            if self._computer_start_time and end_time < self._computer_start_time:
+                end_time = self._computer_start_time
+            self._end_computer_segment(end_time)
+            transition_time = end_time
+        self._start_computer_segment(transition_time, active)
+
+    def _init_computer_state(self, now=None):
         """初始化电脑使用状态"""
-        now = datetime.now()
-        date_str = now.strftime("%Y-%m-%d")
-        time_str = now.strftime("%H:%M:%S")
-        self._computer_active = True
-        self._computer_usage_id = self.db.start_computer_usage(date_str, time_str, True)
+        now = now or datetime.now()
+        self._start_computer_segment(now, True)
 
-    def _check_day_change(self):
+    def _handle_system_gap(self, last_tick, now):
+        """处理系统休眠或长时间卡顿造成的轮询中断，中断时间不计入使用时长"""
+        self._close_current_records(last_tick)
+        self._reset_current_app_state()
+        self._clear_previous_record()
+        self._idle_paused = False
+        self._media_idle_kept = False
+        self._end_computer_segment(last_tick)
+        self._current_date = now.strftime("%Y-%m-%d")
+        self._start_computer_segment(now, True)
+
+    def _check_day_change(self, now=None):
         """检测日期变化，跨天时拆分所有当前记录"""
-        today = datetime.now().strftime("%Y-%m-%d")
+        now = now or datetime.now()
+        today = now.strftime("%Y-%m-%d")
         if today != self._current_date:
-            # 日期变了，关闭旧记录（会自动拆分到23:59:59）
-            self._close_current_records()
-            # 关闭电脑使用状态记录
-            if self._computer_usage_id:
-                now = datetime.now()
-                self.db.end_computer_usage(self._computer_usage_id, "23:59:59", 0)
-            # 重新开始新一天的记录
+            self._clear_previous_record()
+            # 日期变了，关闭旧记录（会自动拆分到23:59:59并补齐当天已记录部分）
+            if self._current_start_time is not None:
+                self._close_current_records(now)
+                self._reset_current_app_state()
+            # 关闭电脑使用状态记录，并重新开始新一天的记录
+            self._end_computer_segment(now)
             self._current_date = today
             self._idle_paused = False
-            # 重新开始电脑使用状态
-            now = datetime.now()
-            date_str = now.strftime("%Y-%m-%d")
-            time_str = now.strftime("%H:%M:%S")
-            self._computer_usage_id = self.db.start_computer_usage(date_str, time_str, True)
-            self._computer_active = True
+            self._media_idle_kept = False
+            self._start_computer_segment(now, True)
 
     @staticmethod
     def _get_system_idle_seconds():
         """通过Windows API获取系统空闲时间（秒）"""
         class LASTINPUTINFO(ctypes.Structure):
             _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
         lii = LASTINPUTINFO()
         lii.cbSize = ctypes.sizeof(LASTINPUTINFO)
         if ctypes.windll.user32.GetLastInputInfo(ctypes.byref(lii)):
-            millis = ctypes.windll.kernel32.GetTickCount() - lii.dwTime
+            # GetTickCount 为 32 位计数，长时间运行后高位会被解释为负数，需要按无符号处理
+            ticks = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+            millis = (ticks - lii.dwTime) & 0xFFFFFFFF
             return millis / 1000.0
         return 0
 
-    def _is_media_app(self, app_name, title):
-        """判断当前应用是否为媒体播放类应用（空闲时仍应记录）"""
+    def _get_foreground_info(self):
+        """获取前台窗口的应用名、标题和可执行文件路径"""
+        hwnd = win32gui.GetForegroundWindow()
+        if not hwnd:
+            return None
+
+        title = win32gui.GetWindowText(hwnd)
+        if not title:
+            title = "无标题"
+
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            process = psutil.Process(pid)
+            app_name = process.name()
+            try:
+                exe_path = process.exe()
+            except (psutil.NoSuchProcess, psutil.AccessDenied, Exception):
+                exe_path = None
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            app_name = "未知应用"
+            exe_path = None
+
+        return app_name, title, exe_path
+
+    def _load_audio_utilities(self):
+        """惰性加载音频会话工具，用于判断是否真的有音频在播放"""
+        if self._audio_utilities is not None or self._audio_import_failed:
+            return self._audio_utilities
+        try:
+            from pycaw.pycaw import AudioUtilities
+            self._audio_utilities = AudioUtilities
+        except Exception:
+            self._audio_import_failed = True
+        return self._audio_utilities
+
+    def _get_active_audio_apps(self):
+        """获取当前有活动音频会话的进程名映射；无法检测时返回None"""
+        utilities = self._load_audio_utilities()
+        if utilities is None:
+            return None
+        active = {}
+        try:
+            sessions = utilities.GetAllSessions()
+        except Exception:
+            return None
+        for session in sessions:
+            try:
+                # AudioSessionStateActive == 1
+                if session.State != 1:
+                    continue
+                process = session.Process
+                if process is None:
+                    continue
+                name = process.name().lower()
+                if name in active:
+                    continue
+                try:
+                    exe_path = process.exe()
+                except Exception:
+                    exe_path = None
+                active[name] = (process.pid, exe_path)
+            except Exception:
+                continue
+        return active
+
+    def _is_media_capable(self, app_name):
+        """判断应用是否属于允许空闲时按播放状态继续记录的媒体/浏览器应用"""
         app_lower = app_name.lower()
-        # 检查进程名是否在媒体应用列表中
+        return app_lower in self.MEDIA_APPS or app_lower in self.BROWSER_APPS
+
+    def _is_media_app(self, app_name, title):
+        """无法读取音频会话时的回退判断"""
+        app_lower = app_name.lower()
         if app_lower in self.MEDIA_APPS:
             return True
-        # 浏览器需要结合标题判断是否在播放视频
-        browsers = {"chrome.exe", "firefox.exe", "msedge.exe", "opera.exe",
-                     "brave.exe", "vivaldi.exe", "iexplore.exe"}
-        if app_lower in browsers:
+        if app_lower in self.BROWSER_APPS:
             title_lower = title.lower()
             for kw in self.MEDIA_TITLE_KEYWORDS:
                 if kw.lower() in title_lower:
                     return True
         return False
 
-    def _check_active_window(self):
-        """检查当前活动窗口并更新记录"""
-        # 获取系统空闲时间
-        idle_seconds = self._get_system_idle_seconds()
-        is_idle = idle_seconds > self.IDLE_THRESHOLD
+    def _find_window_title(self, pid=None, process_name=None):
+        """按进程ID或进程名查找可见窗口标题"""
+        found_by_pid = []
+        fallback = None
+        target_name = process_name.lower() if process_name else None
 
-        # 获取前台窗口句柄（Windows系统中标识窗口的唯一编号）
-        hwnd = win32gui.GetForegroundWindow()
-        if not hwnd:
+        def callback(hwnd, _):
+            nonlocal fallback
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return True
+                title = win32gui.GetWindowText(hwnd)
+                if not title:
+                    return True
+                _, window_pid = win32process.GetWindowThreadProcessId(hwnd)
+                if pid is not None and window_pid == pid:
+                    found_by_pid.append(title)
+                    return True
+                if fallback is None and target_name:
+                    try:
+                        if psutil.Process(window_pid).name().lower() == target_name:
+                            fallback = title
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+            except Exception:
+                pass
+            return True
+
+        try:
+            win32gui.EnumWindows(callback, None)
+        except Exception:
+            pass
+        if found_by_pid:
+            return found_by_pid[0]
+        return fallback
+
+    def _get_idle_media_target(self, foreground_app, foreground_title, foreground_exe):
+        """空闲时判断是否有媒体正在播放，返回应继续记录的应用信息"""
+        active_audio = self._get_active_audio_apps()
+        if active_audio is None:
+            if self._is_media_app(foreground_app, foreground_title):
+                return foreground_app, foreground_title, foreground_exe
+            return None
+
+        foreground_lower = foreground_app.lower()
+        if foreground_lower in active_audio and self._is_media_capable(foreground_app):
+            return foreground_app, foreground_title, foreground_exe
+
+        candidates = [name for name in active_audio if self._is_media_capable(name)]
+        if not candidates:
+            return None
+        # 桌面媒体播放器优先于浏览器，保证结果稳定
+        candidates.sort(key=lambda name: (0 if name in self.MEDIA_APPS else 1, name))
+        target_name = candidates[0]
+        pid, exe_path = active_audio[target_name]
+        title = self._find_window_title(pid, target_name) or target_name
+        return target_name, title, exe_path
+
+    def _update_state(self, now):
+        """根据键鼠空闲状态和媒体播放情况更新当前记录"""
+        idle_seconds = max(0.0, self._get_system_idle_seconds())
+        last_input = now - timedelta(seconds=idle_seconds)
+        is_idle = idle_seconds > self.IDLE_THRESHOLD
+        foreground = self._get_foreground_info()
+
+        if foreground is None:
+            self._enter_idle(now, last_input, media_kept=self._media_idle_kept)
             return
 
-        # 获取窗口标题
-        title = win32gui.GetWindowText(hwnd)
-        if not title:
-            title = "无标题"
+        app_name, title, exe_path = foreground
 
-        # 获取窗口所属进程的信息
-        try:
-            _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            process = psutil.Process(pid)
-            app_name = process.name()
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            app_name = "未知应用"
+        if not is_idle:
+            self._media_idle_kept = False
+            self._set_computer_active(True, now)
+            if self._idle_paused:
+                self._idle_paused = False
+                self._clear_previous_record()
+                self._start_new_record(app_name, title, now, exe_path)
+                return
+            if self._current_start_time is None:
+                self._clear_previous_record()
+                self._start_new_record(app_name, title, now, exe_path)
+            elif app_name != self._current_app_name or title != self._current_title:
+                self._handle_app_switch(app_name, title, now, exe_path)
+            return
 
-        now = datetime.now()
+        media_target = self._get_idle_media_target(app_name, title, exe_path)
+        if media_target is not None:
+            media_app, media_title, media_exe = media_target
+            self._set_computer_active(True, now)
+            if self._idle_paused:
+                self._idle_paused = False
+                self._clear_previous_record()
+                self._start_new_record(media_app, media_title, now, media_exe)
+            elif self._current_start_time is None:
+                self._clear_previous_record()
+                self._start_new_record(media_app, media_title, now, media_exe)
+            elif (media_app != self._current_app_name
+                  or media_title != self._current_title):
+                self._clear_previous_record()
+                self._close_current_records(now)
+                self._reset_current_app_state()
+                self._start_new_record(media_app, media_title, now, media_exe)
+            self._media_idle_kept = True
+            return
+
+        self._enter_idle(now, last_input, media_kept=self._media_idle_kept)
+
+    def _enter_idle(self, now, last_input, media_kept):
+        """进入空闲暂停状态，回滚掉未产生有效操作的这段时间"""
+        if self._idle_paused:
+            self._set_computer_active(False, now)
+            return
+        # 媒体刚停止时按当前时间截断；普通空闲则回滚到最后一次键鼠输入时刻
+        cut_time = now if media_kept else min(last_input, now)
+        if self._current_start_time is not None:
+            if cut_time <= self._current_start_time:
+                self._discard_current_records()
+            else:
+                self._close_current_records(cut_time)
+        self._reset_current_app_state()
+        self._clear_previous_record()
+        self._idle_paused = True
+        self._media_idle_kept = False
+        self._set_computer_active(False, cut_time)
+
+    def _reset_current_app_state(self):
+        """清空当前应用记录的内存状态"""
+        self._current_app_name = None
+        self._current_app_id = None
+        self._current_title = None
+        self._current_usage_id = None
+        self._current_title_id = None
+        self._current_start_time = None
+
+    def _clear_previous_record(self):
+        """清空前一个应用记录信息，避免跨空闲或跨天时错误合并"""
+        self._prev_app_name = None
+        self._prev_app_id = None
+        self._prev_title = None
+        self._prev_usage_id = None
+        self._prev_title_id = None
+        self._prev_start_time = None
+
+    def _discard_current_records(self):
+        """删除当前记录（该记录完全位于空闲时间段内或时长为0）"""
+        if self._current_usage_id:
+            self.db.delete_app_usage(self._current_usage_id)
+        if self._current_title_id:
+            self.db.delete_window_title(self._current_title_id)
+        self._reset_current_app_state()
+
+    def _start_new_record(self, app_name, title, now, exe_path=None):
+        """开始新的应用使用记录（不关闭旧记录）"""
         date_str = now.strftime("%Y-%m-%d")
         time_str = now.strftime("%H:%M:%S")
 
-        # 判断是否为媒体播放应用（空闲时仍继续记录）
-        is_media = self._is_media_app(app_name, title)
-
-        if is_idle and not is_media:
-            # 空闲且非媒体应用：暂停记录
-            if not self._idle_paused:
-                self._close_current_records()
-                self._idle_paused = True
-            return
-
-        # 活跃或媒体应用：恢复记录
-        if self._idle_paused:
-            self._idle_paused = False
-            # 从空闲恢复时，需要重新开始记录当前应用
-            # 即使应用没变，也需要重新创建记录（因为空闲期间没有记录）
-            self._close_current_records()
-            self._start_new_record(app_name, title, date_str, time_str, now)
-            return
-
-        # 如果应用或标题发生变化，记录切换
-        if app_name != self._current_app_name or title != self._current_title:
-            self._handle_app_switch(app_name, title, date_str, time_str, now)
-
-    def _start_new_record(self, app_name, title, date_str, time_str, now):
-        """开始新的应用使用记录（不关闭旧记录）"""
-        # 尝试获取进程的可执行文件完整路径
-        exe_path = None
-        try:
-            _, pid = win32process.GetWindowThreadProcessId(win32gui.GetForegroundWindow())
-            process = psutil.Process(pid)
-            exe_path = process.exe()
-        except (psutil.NoSuchProcess, psutil.AccessDenied, Exception):
-            pass
+        if exe_path is None:
+            try:
+                hwnd = win32gui.GetForegroundWindow()
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                exe_path = psutil.Process(pid).exe()
+            except (psutil.NoSuchProcess, psutil.AccessDenied, Exception):
+                exe_path = None
 
         # 获取或创建应用记录
         color = get_color_for_app(app_name, self.db, exe_path)
@@ -279,7 +501,7 @@ class WindowMonitor:
         self._current_usage_id = self.db.start_app_usage(app_id, date_str, time_str)
         self._current_title_id = self.db.start_window_title(app_id, title, date_str, time_str)
 
-    def _handle_app_switch(self, app_name, title, date_str, time_str, now):
+    def _handle_app_switch(self, app_name, title, now, exe_path=None):
         """处理应用切换事件，支持短时切换合并"""
         # 检查当前记录是否为短时切换（持续时间 < min_duration）
         if self._current_start_time is not None:
@@ -297,13 +519,13 @@ class WindowMonitor:
                     # 先把当前短记录的时间加到前一个记录上，然后删除当前短记录
                     self._merge_current_to_previous(now)
                     # 然后开始新记录，但保留前一个应用信息以便后续合并
-                    self._start_new_record(app_name, title, date_str, time_str, now)
+                    self._start_new_record(app_name, title, now, exe_path)
                     return
 
         # 正常切换：关闭当前记录，保存为前一个记录信息
         self._save_current_as_previous()
-        self._close_current_records()
-        self._start_new_record(app_name, title, date_str, time_str, now)
+        self._close_current_records(now)
+        self._start_new_record(app_name, title, now, exe_path)
 
     def _save_current_as_previous(self):
         """将当前记录信息保存为前一个记录（用于短时切换合并）"""
@@ -332,13 +554,7 @@ class WindowMonitor:
         self._current_usage_id = self._prev_usage_id
         self._current_title_id = self._prev_title_id
         self._current_start_time = self._prev_start_time
-        # 清空前一个记录信息
-        self._prev_app_name = None
-        self._prev_app_id = None
-        self._prev_title = None
-        self._prev_usage_id = None
-        self._prev_title_id = None
-        self._prev_start_time = None
+        self._clear_previous_record()
 
     def _merge_current_to_previous(self, now):
         """将当前短时记录的时间合并到前一个记录上，并删除当前短记录"""
@@ -364,37 +580,41 @@ class WindowMonitor:
         # 删除当前短记录
         self._delete_current_short_record()
 
-    def _close_current_records(self):
-        """关闭当前所有未结束的记录，支持跨天拆分"""
+    def _close_current_records(self, end_time=None):
+        """关闭当前所有未结束的记录，支持跨天拆分为指定结束时间"""
         if self._current_start_time is None:
             return
 
-        now = datetime.now()
+        end_time = end_time or datetime.now()
+        if end_time <= self._current_start_time:
+            self._discard_current_records()
+            return
+
         start_date = self._current_start_time.strftime("%Y-%m-%d")
-        end_date = now.strftime("%Y-%m-%d")
+        end_date = end_time.strftime("%Y-%m-%d")
 
         if start_date == end_date:
             # 同一天，正常关闭
-            time_str = now.strftime("%H:%M:%S")
-            duration = (now - self._current_start_time).total_seconds()
+            time_str = end_time.strftime("%H:%M:%S")
+            duration = (end_time - self._current_start_time).total_seconds()
             if self._current_usage_id:
                 self.db.end_app_usage(self._current_usage_id, time_str, duration)
             if self._current_title_id:
                 self.db.end_window_title(self._current_title_id, time_str, duration)
         else:
             # 跨天，需要拆分记录
-            self._close_cross_day_records(now)
+            self._close_cross_day_records(end_time)
 
         self._current_usage_id = None
         self._current_title_id = None
         self._current_start_time = None
 
-    def _close_cross_day_records(self, now):
+    def _close_cross_day_records(self, end_time):
         """关闭跨天的记录，按天拆分为多条记录"""
         start = self._current_start_time
         current = start
 
-        while current.date() < now.date():
+        while current.date() < end_time.date():
             # 计算当天的结束时间（23:59:59）
             day_end = datetime(current.year, current.month, current.day, 23, 59, 59)
             # 当天持续时间
@@ -421,44 +641,10 @@ class WindowMonitor:
             current = datetime(next_day.year, next_day.month, next_day.day, 0, 0, 0)
 
         # 最后一天（当天）的记录
-        if current.date() == now.date():
-            time_str = now.strftime("%H:%M:%S")
-            duration = (now - current).total_seconds()
+        if current.date() == end_time.date():
+            time_str = end_time.strftime("%H:%M:%S")
+            duration = (end_time - current).total_seconds()
             if self._current_usage_id:
                 self.db.end_app_usage(self._current_usage_id, time_str, duration)
             if self._current_title_id:
                 self.db.end_window_title(self._current_title_id, time_str, duration)
-
-    def _check_computer_idle(self):
-        """检查电脑是否空闲，更新电脑使用状态（基于系统键鼠空闲时间）"""
-        now = datetime.now()
-        date_str = now.strftime("%Y-%m-%d")
-        time_str = now.strftime("%H:%M:%S")
-
-        idle_seconds = self._get_system_idle_seconds()
-        is_idle = idle_seconds > self.IDLE_THRESHOLD
-
-        # 判断当前前台应用是否为媒体应用
-        is_media = False
-        if self._current_app_name:
-            is_media = self._is_media_app(self._current_app_name, self._current_title or "")
-
-        if self._computer_active and is_idle and not is_media:
-            # 从活跃切换到空闲
-            if self._computer_usage_id:
-                duration = self.IDLE_THRESHOLD
-                self.db.end_computer_usage(self._computer_usage_id, time_str, duration)
-            self._computer_active = False
-            self._computer_usage_id = self.db.start_computer_usage(date_str, time_str, False)
-        elif not self._computer_active and (not is_idle or is_media):
-            # 从空闲切换到活跃
-            if self._computer_usage_id:
-                duration = (now - datetime.strptime(
-                    self.db.get_computer_usage_start_time(self._computer_usage_id) or time_str,
-                    "%H:%M:%S"
-                )).total_seconds()
-                if duration < 0:
-                    duration = 0
-                self.db.end_computer_usage(self._computer_usage_id, time_str, duration)
-            self._computer_active = True
-            self._computer_usage_id = self.db.start_computer_usage(date_str, time_str, True)

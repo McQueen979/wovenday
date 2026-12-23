@@ -62,8 +62,8 @@ All runtime data is stored in a local SQLite database. The application does not 
 
 - Reads the foreground window process and window title at a 1-second polling interval.
 - Persists application and document duration incrementally; the active record remains in the “in use” state until the application switches or exits.
-- Pauses regular application recording after 3 minutes of system idle time and resumes when input activity returns.
-- Recognizes media applications by process name and window-title rules and continues recording playback activity.
+- Pauses regular application recording after 2 minutes without keyboard or mouse input, rolling back the idle span to the last input time, and resumes when input activity returns.
+- Uses Windows audio sessions to verify that media is actually playing; browsers or desktop players playing audio/video continue to be recorded while idle.
 - Provides a configurable minimum-duration threshold. Application switches shorter than the threshold are merged into the previous application.
 - Keeps running in the system tray after the main window is closed.
 
@@ -154,6 +154,7 @@ flowchart LR
 | SQLite      | Local data storage                   |
 | pywin32     | Windows window and process APIs      |
 | psutil      | Process information access           |
+| pycaw       | Windows audio session detection      |
 | matplotlib  | Bar charts and line charts           |
 | openpyxl    | Excel export                         |
 | PyInstaller | Single-file Windows executable build |
@@ -288,7 +289,7 @@ Build output is written to `dist\`. Before publishing, remove any database, sett
 ## Project Structure
 
 ```text
-Schedule/
+wovenday/
 ├─ main.py
 ├─ monitor.py
 ├─ database.py
@@ -379,7 +380,7 @@ Exit the application and copy `usage_data.db` and `settings.json`. Place both fi
 
 ### Recorded durations differ from system-level totals
 
-The application polls the foreground window at a 1-second interval, uses a 3-minute idle threshold, and merges very short application switches according to `min_duration`. Window-title or application changes shorter than a polling interval may be grouped into an adjacent record.
+The application polls the foreground window at a 1-second interval, uses a 2-minute idle threshold, and checks Windows audio sessions to determine whether media is playing. Window-title or application changes shorter than a polling interval may be grouped into an adjacent record.
 
 ## Known Limitations
 
@@ -426,6 +427,7 @@ This project uses the following open-source components:
 - [PyQt5](https://www.riverbankcomputing.com/software/pyqt/)
 - [matplotlib](https://matplotlib.org/)
 - [psutil](https://github.com/giampaolo/psutil)
+- [pycaw](https://github.com/AndreMiras/pycaw)
 - [pywin32](https://github.com/mhammond/pywin32)
 - [openpyxl](https://openpyxl.readthedocs.io/)
 - [PyInstaller](https://pyinstaller.org/)

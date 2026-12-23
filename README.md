@@ -62,8 +62,8 @@ WovenDay（织日）是一款面向 Windows 10/11 的本地桌面使用记录与
 
 - 以 1 秒为轮询间隔读取前台窗口所属进程和窗口标题。
 - 应用与文档使用时长按秒增量写入数据库；当前活动记录保持“使用中”状态，切换应用或退出时结束。
-- 系统空闲超过 3 分钟后暂停普通应用记录，恢复操作后继续记录。
-- 媒体应用按进程名和窗口标题规则识别，在播放场景下继续记录。
+- 键鼠无操作超过 2 分钟后暂停普通应用记录，并按最后一次键鼠输入时间回滚该段空闲时长；恢复操作后继续记录。
+- 通过 Windows 音频会话判断媒体是否真正在播放；浏览器或桌面播放器在播放音频/视频时，空闲期间继续记录该媒体应用。
 - 最小记录阈值可配置，短于该阈值的应用切换会被合并到前一个应用。
 - 关闭主窗口后程序保留在系统托盘，后台记录不中断。
 
@@ -156,6 +156,7 @@ flowchart LR
 | SQLite      | 本地数据存储                  |
 | pywin32     | Windows 窗口和进程 API        |
 | psutil      | 进程信息读取                  |
+| pycaw       | Windows 音频会话检测          |
 | matplotlib  | 条形图和折线图                |
 | openpyxl    | Excel 导出                    |
 | PyInstaller | 单文件 Windows 可执行程序构建 |
@@ -290,7 +291,7 @@ pyinstaller --noconfirm --onefile --windowed --name "WovenDay" --icon "app_icon.
 ## 项目结构
 
 ```text
-Schedule/
+wovenday/
 ├─ main.py
 ├─ monitor.py
 ├─ database.py
@@ -381,7 +382,7 @@ pip install openpyxl
 
 ### 使用时长与系统记录存在差异
 
-程序以 1 秒为轮询间隔读取前台窗口，并采用 3 分钟空闲阈值。窗口标题或应用切换时间极短时，记录可能被合并或按轮询周期归类。
+程序以 1 秒为轮询间隔读取前台窗口，采用 2 分钟空闲阈值，并通过系统音频会话判断媒体是否正在播放。窗口标题或应用切换时间极短时，记录可能被合并或按轮询周期归类。
 
 ## 已知限制
 
@@ -428,6 +429,7 @@ pip install openpyxl
 - [PyQt5](https://www.riverbankcomputing.com/software/pyqt/)
 - [matplotlib](https://matplotlib.org/)
 - [psutil](https://github.com/giampaolo/psutil)
+- [pycaw](https://github.com/AndreMiras/pycaw)
 - [pywin32](https://github.com/mhammond/pywin32)
 - [openpyxl](https://openpyxl.readthedocs.io/)
 - [PyInstaller](https://pyinstaller.org/)
