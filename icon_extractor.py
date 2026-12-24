@@ -12,6 +12,7 @@ import os
 import shutil
 import ctypes
 import ctypes.wintypes
+import threading
 from collections import Counter
 
 from PyQt5.QtGui import QImage, QPixmap
@@ -40,6 +41,7 @@ _color_cache = {}
 # find_exe_path 相关缓存：已查询结果 + 惰性构建的 .exe 文件索引
 _find_path_cache = {}
 _exe_index = None
+_exe_index_lock = threading.Lock()
 _FIND_MAX_DEPTH = 6
 
 
@@ -107,7 +109,9 @@ def find_exe_path(app_name):
     # 2. 惰性构建 .exe 文件索引，支持深层安装目录
     global _exe_index
     if _exe_index is None:
-        _exe_index = _build_exe_index()
+        with _exe_index_lock:
+            if _exe_index is None:
+                _exe_index = _build_exe_index()
     candidates = _exe_index.get(key)
     if candidates:
         found = candidates[0]

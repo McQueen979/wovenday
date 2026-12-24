@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="app-icon.svg" alt="wovenday" width="88" height="88" />
+</p>
+
 <div align="center">
 
-# WovenDay · 织日
+# WovenDay · 织就光阴
 
 **Time, finely woven** — an application and window usage tracking tool.
 
@@ -73,7 +77,7 @@ All runtime data is stored in a local SQLite database. The application does not 
 - Adapts timeline ticks to the zoom level, with hour, 15-minute, and 5-minute precision.
 - Shows a document usage table with application, document title, start time, end time, and duration.
 - Shows an application usage table with percentage bars and total duration.
-- Supports previous day, next day, today, and calendar navigation.
+- Supports previous day, next day, today, and calendar navigation; clicking a week number in the calendar opens that week in the week view.
 - Supports copying the application usage table as tab-separated text.
 
 ### Week View
@@ -82,7 +86,7 @@ All runtime data is stored in a local SQLite database. The application does not 
 - Provides stacked bar charts and line charts for daily application usage.
 - Stacks bar segments in descending order of each day’s usage duration, from top to bottom.
 - Sorts hover tooltips by each day’s usage duration in descending order. Application names and durations are rendered as two aligned columns; long names are truncated while the duration column remains aligned.
-- Supports previous week, next week, current week, and calendar navigation.
+- Supports previous week, next week, current week, and calendar navigation; clicking a date in the calendar opens that date in the day view.
 - Supports copying the weekly usage table as tab-separated text.
 
 ### Themes and Interface
@@ -95,7 +99,7 @@ All runtime data is stored in a local SQLite database. The application does not 
 
 ### Data Export
 
-- Exports data for a single day or an arbitrary date range from the settings menu.
+- Exports data for a single day or an arbitrary date range from the Data Export section of the unified settings window, using the same custom calendar picker as the main views.
 - Supports CSV, Excel (`.xlsx`), JSON, and complete SQLite database copies.
 - Includes application usage statistics, daily usage details, and document usage details.
 - Writes CSV files as UTF-8 with BOM for direct use in Excel.
@@ -215,13 +219,21 @@ The build output is written to `dist\WovenDay.exe`.
 - Hover over a bar to display each application’s duration for that day.
 - Click “Copy” to copy the weekly statistics table to the clipboard.
 
-### Theme Settings
+### Settings Window
 
-Open “Theme Settings” from the settings menu and select pink, mint, white, or black. The selected theme is applied immediately and written to `settings.json`.
+Click “设置” (Settings) at the top of the main window to open a single floating settings window containing theme settings, data export, startup, tracking settings, and software information.
+
+- **Theme settings**: Four themes are arranged in one row. Clicking a card previews the theme across the whole app; the theme is written to `settings.json` and committed only after clicking “确定” (Confirm) at the bottom of the window. Cancelling or closing restores the previous theme.
+- **Data export**: Supports single-day, date-range, or database-copy export, with the same custom calendar picker used by the main views.
+- **Startup**: Shows a checkmark when enabled, writes the per-user startup entry on confirmation, and clears stale Task Manager disabled markers.
+- **Tracking**: Adjusts the minimum duration with rounded clay-style up/down arrow buttons.
+- **About**: Shows the author, GitHub repository, issue tracker, and MIT license information.
+
+Clicking “确定” at the bottom saves the theme, startup, and tracking settings together; clicking “取消” (Cancel) discards the changes.
 
 ### Data Export
 
-Open “Export Data” from the settings menu and choose one of the following scopes:
+In the “数据导出” (Data Export) section of the settings window, choose one of the following scopes:
 
 | Scope         | Description                                                                                |
 | ------------- | ------------------------------------------------------------------------------------------ |
@@ -233,9 +245,9 @@ Single-day and date-range exports support CSV, Excel, and JSON. Database copies 
 
 ### Startup Configuration
 
-Open “Startup Settings” from the settings menu and enable “Start WovenDay on Windows startup”. The application writes the current user startup entry and removes any stale disabled marker left by Windows Task Manager.
+In the “开机启动” (Startup) section of the settings window, enable “开机时自动启动 WovenDay” and click “确定” at the bottom. The application writes the current user startup entry and removes any stale disabled marker left by Windows Task Manager.
 
-If `WovenDay.exe` is moved to another directory, open the startup setting again and confirm it to update the registered executable path.
+If `WovenDay.exe` is moved to another directory, reopen the settings window and confirm the startup section again to update the registered executable path.
 
 ### System Tray
 
@@ -303,6 +315,8 @@ wovenday/
 ├─ ui_day_view.py
 ├─ ui_week_view.py
 ├─ app_icon.ico
+├─ app-icon.svg
+├─ 图标.png
 ├─ WovenDay.spec
 ├─ requirements.txt
 ├─ requirements-dev.txt
@@ -354,7 +368,7 @@ The following files and directories are local development or runtime artifacts a
 
 ### Startup configuration does not work
 
-Verify that the application is stored in a stable, accessible directory. Open “Startup Settings” and confirm the option again so the current executable path is written and the Windows Task Manager disabled marker is removed. Reconfirm the setting after moving the executable.
+Verify that the application is stored in a stable, accessible directory. Reopen the settings window and confirm the startup section again so the current executable path is written and the Windows Task Manager disabled marker is removed. Reconfirm the setting after moving the executable.
 
 ### The application keeps running after the main window is closed
 

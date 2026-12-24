@@ -11,7 +11,7 @@ from PyQt5.QtWidgets import (
     QSplitter, QFrame, QItemDelegate, QStyleOptionViewItem,
     QLineEdit, QApplication
 )
-from PyQt5.QtCore import Qt, QDate, QSize, QPoint
+from PyQt5.QtCore import Qt, QDate, QSize, QPoint, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QFont, QBrush, QPen, QPixmap, QIcon
 from PyQt5.QtWidgets import QStyle
 from calendar_popup import CalendarPopup
@@ -217,6 +217,9 @@ class MplCanvas(FigureCanvas):
 
 class WeekView(QWidget):
     """周视图主界面，包含统计表和图表"""
+
+    date_selected = pyqtSignal(QDate)
+    week_selected = pyqtSignal(QDate)
 
     def __init__(self, db, parent=None):
         super().__init__(parent)
@@ -493,16 +496,27 @@ class WeekView(QWidget):
         return QIcon(pixmap)
 
     def _show_calendar(self):
-        """弹出日历选择器（自定义暗色主题），选择日期后跳转到该周"""
-        calendar = CalendarPopup(self, self.week_start, self._on_calendar_date_clicked)
+        """弹出日历选择器（自定义暗色主题），选择日期后跳转到日视图"""
+        calendar = CalendarPopup(
+            self, self.week_start, self._on_calendar_date_clicked,
+            self._on_calendar_week_clicked)
         # 定位在日历按钮下方
         btn_pos = self.btn_calendar.mapToGlobal(self.btn_calendar.rect().bottomLeft())
         calendar.move(btn_pos)
         calendar.show()
 
     def _on_calendar_date_clicked(self, date):
-        """日历日期点击事件，跳转到该日期所在的周"""
-        self.week_start = self._get_week_start(date)
+        """日历日期点击事件：请求切换到该日期对应的日视图"""
+        self.date_selected.emit(date)
+
+    def _on_calendar_week_clicked(self, week_start):
+        """日历周数点击事件：显示该周"""
+        self.week_selected.emit(week_start)
+
+    def set_date(self, date):
+        """切换到指定日期所在的周"""
+        self.current_date = QDate(date)
+        self.week_start = self._get_week_start(self.current_date)
         self._update_week_label()
         self._load_data()
 

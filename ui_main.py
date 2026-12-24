@@ -4,16 +4,22 @@
 采用粘土拟态（Claymorphism）双主题风格：粉色 / 薄荷绿
 """
 
+import os
+import sys
+
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QTabWidget,
     QSystemTrayIcon, QMenu, QAction, QApplication,
     QFileDialog, QMessageBox, QPushButton, QHBoxLayout,
-    QDialog, QCheckBox, QLabel, QDialogButtonBox,
-    QFrame, QGraphicsDropShadowEffect,
-    QButtonGroup, QStackedWidget, QComboBox, QDateEdit, QGridLayout
+    QDialog, QCheckBox, QLabel, QFrame, QGraphicsDropShadowEffect,
+    QButtonGroup, QStackedWidget, QComboBox, QGridLayout,
+    QSpinBox, QScrollArea, QSizePolicy, QLineEdit
 )
-from PyQt5.QtCore import Qt, QTimer, QSize, QRectF, QDate
-from PyQt5.QtGui import QIcon, QFont, QPainter, QPen, QBrush, QPixmap, QColor
+from PyQt5.QtCore import Qt, QTimer, QSize, QRectF, QDate, QEvent, QPointF
+from PyQt5.QtGui import (
+    QIcon, QFont, QPainter, QPen, QBrush, QPixmap, QColor,
+    QLinearGradient
+)
 
 from database import Database
 from monitor import WindowMonitor
@@ -21,40 +27,14 @@ from ui_day_view import DayView
 from ui_week_view import WeekView
 from settings import Settings
 from exporter import DataExporter
-from theme import get_theme_manager
+from theme import get_theme_manager, qcolor
+from calendar_popup import CalendarPopup
 
 
-def _create_gear_icon(theme_manager, size=32):
-    """绘制齿轮图标（8齿齿轮，让"设置"一眼可辨）"""
-    t = theme_manager
-    pixmap = QPixmap(size, size)
-    pixmap.fill(QColor(0, 0, 0, 0))
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.translate(size / 2, size / 2)
-
-    c = QColor(t.text_primary)
-    # 外圈齿牙（8个）
-    tooth_w = size * 0.085
-    tooth_h = size * 0.14
-    ring_r = size * 0.36
-    painter.setPen(Qt.NoPen)
-    painter.setBrush(QBrush(c))
-    for i in range(8):
-        painter.save()
-        painter.rotate(i * 45)
-        painter.drawRect(QRectF(-tooth_w / 2, -ring_r - tooth_h, tooth_w, tooth_h))
-        painter.restore()
-
-    # 主体圆
-    painter.drawEllipse(QRectF(-ring_r, -ring_r, ring_r * 2, ring_r * 2))
-
-    # 中心孔（用背景色挖空，形成齿轮内孔）
-    painter.setBrush(QBrush(QColor(t.bg_darkest)))
-    painter.drawEllipse(QRectF(-size * 0.14, -size * 0.14, size * 0.28, size * 0.28))
-
-    painter.end()
-    return QIcon(pixmap)
+def app_icon_path():
+    """获取源码或 PyInstaller 临时资源目录中的应用图标路径"""
+    base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base_dir, "app_icon.ico")
 
 
 class TitleBar(QFrame):
@@ -84,7 +64,7 @@ class TitleBar(QFrame):
         layout.addWidget(self.icon_label, 0, Qt.AlignVCenter)
 
         # 窗口标题
-        self.title_label = QLabel("WovenDay · 织日")
+        self.title_label = QLabel("WovenDay · 织就光阴")
         self.title_label.setStyleSheet(
             f"color: {self.theme_manager.text_primary}; font-weight: bold; font-size: 13px;"
         )
@@ -126,22 +106,8 @@ class TitleBar(QFrame):
         layout.addWidget(self.btn_close)
 
     def _create_window_icon_pixmap(self, size):
-        """绘制应用窗口图标：主题色圆环 + 背景色中心"""
-        t = self.theme_manager
-        pixmap = QPixmap(size, size)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(t.accent)))
-        # 整体下移1px，使图标与右侧标题文字在视觉上对齐
-        painter.drawEllipse(1, 2, size - 2, size - 2)
-        painter.setBrush(QBrush(QColor(t.bg_dark)))
-        inner = size // 3
-        offset = (size - inner) // 2
-        painter.drawEllipse(offset, offset + 1, inner, inner)
-        painter.end()
-        return pixmap
+        """加载软件标志并缩放到标题栏尺寸"""
+        return QIcon(app_icon_path()).pixmap(size, size)
 
     def _create_minimize_icon(self):
         """绘制最小化图标：一条水平短线（与其它窗口控制按钮同风格）"""
@@ -275,112 +241,786 @@ class TitleBar(QFrame):
             super().mouseDoubleClickEvent(event)
 
 
-class ThemeDialog(QDialog):
-    """主题切换对话框，展示四种配色主题"""
+class ClayArrowButton(QPushButton):
+    """粘土风格圆角箭头按钮，用于数值步进"""
 
-    CARD_SIZE = QSize(150, 88)
-
-    def __init__(self, parent=None):
+    def __init__(self, direction="up", parent=None):
         super().__init__(parent)
+        self._direction = direction
+        self.setFixedSize(28, 18)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        t = get_theme_manager().current
+        rect = QRectF(1, 1, self.width() - 2, self.height() - 2)
+
+        gradient = QLinearGradient(0, rect.top(), 0, rect.bottom())
+        if self.isDown():
+            gradient.setColorAt(0, qcolor(t.bg_control_pressed))
+            gradient.setColorAt(1, qcolor(t.bg_control_hover))
+            border_color = qcolor(t.accent_strong)
+        elif self.underMouse():
+            gradient.setColorAt(0, qcolor(t.bg_card))
+            gradient.setColorAt(1, qcolor(t.bg_control_hover))
+            border_color = qcolor(t.accent_strong)
+        else:
+            gradient.setColorAt(0, qcolor(t.bg_card))
+            gradient.setColorAt(1, qcolor(t.bg_control))
+            border_color = qcolor(t.border_strong)
+
+        painter.setPen(QPen(border_color, 1.0))
+        painter.setBrush(QBrush(gradient))
+        radius = rect.height() / 2
+        painter.drawRoundedRect(rect, radius, radius)
+
+        pen = QPen(qcolor(t.text_secondary), 1.8)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        cx = rect.center().x()
+        cy = rect.center().y()
+        half_w, half_h = 4.0, 2.2
+        if self._direction == "up":
+            painter.drawLine(QPointF(cx - half_w, cy + half_h), QPointF(cx, cy - half_h))
+            painter.drawLine(QPointF(cx, cy - half_h), QPointF(cx + half_w, cy + half_h))
+        else:
+            painter.drawLine(QPointF(cx - half_w, cy - half_h), QPointF(cx, cy + half_h))
+            painter.drawLine(QPointF(cx, cy + half_h), QPointF(cx + half_w, cy - half_h))
+        painter.end()
+
+
+class ClaySpinBox(QWidget):
+    """带圆润上下箭头的粘土风格整数输入框"""
+
+    def __init__(self, minimum=1, maximum=60, value=5, parent=None):
+        super().__init__(parent)
+        self._spin = QSpinBox()
+        self._spin.setRange(minimum, maximum)
+        self._spin.setValue(value)
+        self._spin.setSuffix(" 秒")
+        self._spin.setButtonSymbols(QSpinBox.NoButtons)
+        self._spin.setAlignment(Qt.AlignCenter)
+        self._spin.setFixedSize(88, 38)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(5)
+        layout.addWidget(self._spin)
+
+        arrows = QVBoxLayout()
+        arrows.setContentsMargins(0, 0, 0, 0)
+        arrows.setSpacing(2)
+        self._btn_up = ClayArrowButton("up")
+        self._btn_down = ClayArrowButton("down")
+        self._btn_up.setToolTip("增加 1 秒")
+        self._btn_down.setToolTip("减少 1 秒")
+        self._btn_up.clicked.connect(self._spin.stepUp)
+        self._btn_down.clicked.connect(self._spin.stepDown)
+        arrows.addWidget(self._btn_up)
+        arrows.addWidget(self._btn_down)
+        layout.addLayout(arrows)
+
+        self.setFixedSize(121, 38)
+        self.apply_theme()
+
+    def value(self):
+        return self._spin.value()
+
+    def setValue(self, value):
+        self._spin.setValue(value)
+
+    def apply_theme(self):
+        t = get_theme_manager().current
+        self._spin.setStyleSheet(f"""
+            QSpinBox {{
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 {t.bg_card}, stop:1 {t.bg_control});
+                color: {t.text_primary};
+                border: 1px solid {t.border};
+                border-radius: 12px;
+                padding: 2px 6px;
+                font-family: {t.font_family};
+                font-size: 13px;
+                font-weight: bold;
+            }}
+            QSpinBox:focus {{
+                border: 2px solid {t.accent_strong};
+            }}
+        """)
+        self._btn_up.update()
+        self._btn_down.update()
+
+
+class ClayCheckBox(QCheckBox):
+    """粘土风格复选框：选中显示对勾，未选中只显示圆角空框"""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedHeight(28)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def sizeHint(self):
+        width = 22 + 10 + self.fontMetrics().horizontalAdvance(self.text()) + 6
+        return QSize(width, 28)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        t = get_theme_manager().current
+        box_size = 22
+        top = (self.height() - box_size) / 2
+        box_rect = QRectF(1, top, box_size, box_size)
+        checked = self.isChecked()
+
+        if checked:
+            painter.setBrush(qcolor(t.accent_strong))
+            painter.setPen(QPen(qcolor(t.accent_dark), 1.2))
+        else:
+            painter.setBrush(qcolor(t.bg_card))
+            painter.setPen(QPen(qcolor(t.border_strong), 1.4))
+        painter.drawRoundedRect(box_rect, 7, 7)
+
+        if checked:
+            pen = QPen(QColor(t.button_text), 2.4)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(pen)
+            x, y = box_rect.left(), box_rect.top()
+            painter.drawLine(QPointF(x + 5.5, y + 11), QPointF(x + 9.2, y + 15))
+            painter.drawLine(QPointF(x + 9.2, y + 15), QPointF(x + 16.5, y + 7))
+
+        painter.setFont(QFont("Microsoft YaHei", 10))
+        painter.setPen(qcolor(t.text_primary))
+        text_rect = QRectF(box_rect.right() + 10, 0,
+                           self.width() - box_rect.right() - 10, self.height())
+        painter.drawText(text_rect, Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        painter.end()
+
+
+class CalendarDateField(QWidget):
+    """与主界面一致的自定义日期选择控件（日历图标 + 日期框 + CalendarPopup）"""
+
+    def __init__(self, date, parent=None):
+        super().__init__(parent)
+        self._date = QDate(date)
+        self.setFixedSize(150, 32)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+
+        self.btn_calendar = QPushButton()
+        self.btn_calendar.setFixedSize(32, 32)
+        self.btn_calendar.setIconSize(QSize(16, 16))
+        self.btn_calendar.setCursor(Qt.PointingHandCursor)
+        self.btn_calendar.setToolTip("选择日期")
+        self.btn_calendar.clicked.connect(self._show_calendar)
+
+        self.display = QLineEdit(self._date.toString("yyyy-MM-dd"))
+        self.display.setReadOnly(True)
+        self.display.setFixedSize(112, 32)
+        self.display.setAlignment(Qt.AlignCenter)
+        self.display.setCursor(Qt.PointingHandCursor)
+        self.display.installEventFilter(self)
+
+        layout.addWidget(self.btn_calendar)
+        layout.addWidget(self.display)
+        self.apply_theme()
+
+    def date(self):
+        return QDate(self._date)
+
+    def setDate(self, date):
+        self._date = QDate(date)
+        self.display.setText(self._date.toString("yyyy-MM-dd"))
+
+    def eventFilter(self, obj, event):
+        if (obj is self.display and self.isEnabled()
+                and event.type() == QEvent.MouseButtonRelease
+                and event.button() == Qt.LeftButton):
+            self._show_calendar()
+            return True
+        return super().eventFilter(obj, event)
+
+    def apply_theme(self):
+        t = get_theme_manager()
+        self.btn_calendar.setStyleSheet(t.secondary_btn_style())
+        self.btn_calendar.setIcon(self._create_calendar_icon())
+        self.display.setStyleSheet(f"""
+            QLineEdit {{
+                background-color: {t.bg_control};
+                color: {t.text_secondary};
+                border: 1px solid {t.border};
+                border-radius: 8px;
+                padding: 0px 8px;
+                font-size: 12px;
+                font-weight: bold;
+                font-family: {t.font_family};
+            }}
+            QLineEdit:focus {{
+                border: 1px solid {t.text_secondary};
+            }}
+            QLineEdit:disabled {{
+                color: {t.text_disabled};
+                border: 1px solid {t.border_dim};
+            }}
+        """)
+
+    @staticmethod
+    def _create_calendar_icon():
+        """创建与主界面一致的日历图标"""
+        t = get_theme_manager()
+        pixmap = QPixmap(20, 20)
+        pixmap.fill(QColor(0, 0, 0, 0))
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+
+        painter.setPen(QPen(qcolor(t.border), 1))
+        painter.setBrush(QBrush(QColor(t.bg_control)))
+        painter.drawRoundedRect(1, 4, 18, 15, 4, 4)
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor(t.text_secondary)))
+        painter.drawRect(1, 4, 18, 4)
+
+        painter.setPen(QPen(QColor(t.text_secondary), 1.5))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawLine(5, 2, 5, 6)
+        painter.drawLine(15, 2, 15, 6)
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor(t.text_primary)))
+        dots = [(4, 11), (8, 11), (12, 11), (16, 11),
+                (4, 15), (8, 15), (12, 15), (16, 15)]
+        for x, y in dots:
+            painter.drawEllipse(x - 1, y - 1, 2, 2)
+
+        painter.end()
+        return QIcon(pixmap)
+
+    def _show_calendar(self):
+        popup = CalendarPopup(self, self._date, self._on_date_clicked)
+        btn_pos = self.btn_calendar.mapToGlobal(self.btn_calendar.rect().bottomLeft())
+        popup.move(btn_pos)
+        popup.show()
+
+    def _on_date_clicked(self, date):
+        self.setDate(date)
+
+
+class SettingsDialog(QDialog):
+    """统一设置窗口：主题、数据导出、开机启动、跟踪设置与软件说明"""
+
+    THEME_CARDS = [
+        ("pink", "粉色主题", "#ffffff", "#fff5f7", "#f472b6", "#be185d"),
+        ("mint", "薄荷绿主题", "#ffffff", "#f0fdf4", "#34d399", "#047857"),
+        ("white", "白色主题", "#ffffff", "#f7f8fa", "#697582", "#212529"),
+        ("black", "黑色主题", "#2a2e30", "#181a1b", "#83a9bb", "#f1f3f4"),
+    ]
+
+    def __init__(self, parent, settings, monitor, exporter,
+                 autostart_enabled, set_autostart):
+        super().__init__(parent)
+        self.settings = settings
+        self.monitor = monitor
+        self.exporter = exporter
+        self._set_autostart = set_autostart
+        self._initial_autostart = bool(autostart_enabled)
         self.theme_manager = get_theme_manager()
-        self.setWindowTitle("主题设置")
+        self._original_theme = self.theme_manager.current_key
+        self._selected_theme = self._original_theme
+        self._committed = False
+
+        self.setWindowTitle("设置")
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.setFixedSize(390, 300)
-        self.setStyleSheet(self.theme_manager.dialog_style())
+        self.setMinimumSize(680, 480)
+        self.resize(700, 600)
         self._init_ui()
+        self._update_theme_selection()
+        self._apply_theme()
+        self.theme_manager.theme_changed.connect(self._apply_theme)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-        layout.setContentsMargins(20, 16, 20, 16)
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(20, 14, 20, 14)
+        main_layout.setSpacing(10)
 
-        # 标题
-        title = QLabel("选择你喜欢的主题")
-        title.setStyleSheet(
-            f"color: {self.theme_manager.text_primary}; font-size: 16px; font-weight: bold;"
-        )
-        title.setAlignment(Qt.AlignCenter)
-        layout.addWidget(title)
+        title = QLabel("设置")
+        title.setObjectName("settingsTitle")
+        main_layout.addWidget(title)
 
-        cards_layout = QGridLayout()
-        cards_layout.setHorizontalSpacing(12)
-        cards_layout.setVerticalSpacing(10)
-        themes = [
-            ("pink", "粉色主题", "#fff5f7", "#f472b6", "#be185d"),
-            ("mint", "薄荷绿主题", "#f0fdf4", "#34d399", "#047857"),
-            ("white", "白色主题", "#f7f8fa", "#697582", "#212529"),
-            ("black", "黑色主题", "#181a1b", "#526e7b", "#f1f3f4"),
-        ]
-        self.theme_buttons = {}
-        for index, (key, name, bg, accent, text) in enumerate(themes):
-            button = self._create_theme_card(key, name, bg, accent, text)
-            self.theme_buttons[key] = button
-            cards_layout.addWidget(button, index // 2, index % 2)
-        layout.addLayout(cards_layout)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.viewport().setAutoFillBackground(False)
 
-        # 底部取消按钮
+        content = QWidget()
+        content.setObjectName("settingsContent")
+        content.setAutoFillBackground(False)
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(2, 0, 4, 0)
+        content_layout.setSpacing(10)
+
+        content_layout.addWidget(self._build_theme_section())
+        content_layout.addWidget(self._build_export_section())
+        content_layout.addWidget(self._build_autostart_section())
+        content_layout.addWidget(self._build_tracking_section())
+        content_layout.addWidget(self._build_about_section())
+
+        scroll.setWidget(content)
+        self._scroll = scroll
+        main_layout.addWidget(scroll, 1)
+
         bottom = QHBoxLayout()
+        bottom.setSpacing(10)
         bottom.addStretch()
-        cancel_btn = QPushButton("取消")
-        cancel_btn.clicked.connect(self.reject)
-        bottom.addWidget(cancel_btn)
-        layout.addLayout(bottom)
+        self.btn_cancel = QPushButton("取消")
+        self.btn_cancel.setObjectName("settingsCancelButton")
+        self.btn_cancel.setFixedSize(108, 34)
+        self.btn_cancel.setCursor(Qt.PointingHandCursor)
+        self.btn_cancel.clicked.connect(self.reject)
+        self.btn_confirm = QPushButton("确定")
+        self.btn_confirm.setObjectName("settingsConfirmButton")
+        self.btn_confirm.setFixedSize(108, 34)
+        self.btn_confirm.setCursor(Qt.PointingHandCursor)
+        self.btn_confirm.setDefault(True)
+        self.btn_confirm.clicked.connect(self._on_confirm)
+        bottom.addWidget(self.btn_cancel)
+        bottom.addWidget(self.btn_confirm)
+        main_layout.addLayout(bottom)
 
-        self._update_selection()
+    def _create_section(self, title):
+        frame = QFrame()
+        frame.setObjectName("settingsSection")
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
 
-    def _create_theme_card(self, key, text, bg_color, accent_color, text_color):
-        """创建一个主题预览卡片按钮"""
+        title_label = QLabel(title)
+        title_label.setObjectName("settingsSectionTitle")
+        layout.addWidget(title_label)
+        return frame, layout
+
+    def _build_theme_section(self):
+        frame, layout = self._create_section("主题设置")
+        cards_row = QHBoxLayout()
+        cards_row.setSpacing(10)
+        self.theme_buttons = {}
+        for key, name, top, bottom, accent, text in self.THEME_CARDS:
+            button = self._create_theme_card(key, name, top, bottom, accent, text)
+            self.theme_buttons[key] = button
+            cards_row.addWidget(button, 1)
+        layout.addLayout(cards_row)
+        return frame
+
+    def _create_theme_card(self, key, text, top_color, bottom_color,
+                           accent_color, text_color):
         btn = QPushButton(text)
-        btn.setFixedSize(self.CARD_SIZE)
+        btn.setMinimumWidth(130)
+        btn.setFixedHeight(32)
+        btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         btn.setCheckable(True)
+        btn.setCursor(Qt.PointingHandCursor)
         btn.setProperty("theme_key", key)
-        btn.clicked.connect(lambda: self._on_theme_selected(key))
-
-        # 卡片样式：大圆角 + 弱渐变 + 主题色装饰条
+        btn.setToolTip("点击预览该主题，点击底部“确定”后保存")
+        btn.clicked.connect(lambda checked=False, k=key: self._on_theme_selected(k))
         btn.setStyleSheet(f"""
             QPushButton {{
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #ffffff, stop:1 {bg_color});
+                    stop:0 {top_color}, stop:1 {bottom_color});
                 color: {text_color};
-                border: 2px solid rgba(0, 0, 0, 0.06);
-                border-radius: 20px;
-                font-family: {self.theme_manager.font_family};
+                border: 2px solid rgba(128, 128, 128, 0.22);
+                border-radius: 16px;
+                font-family: {self.theme_manager.current.font_family};
                 font-size: 13px;
                 font-weight: bold;
-                padding: 8px;
+                padding: 6px;
             }}
             QPushButton:hover {{
                 border: 2px solid {accent_color};
             }}
             QPushButton:checked {{
                 border: 3px solid {accent_color};
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #ffffff, stop:1 {bg_color});
             }}
         """)
-
-        # 给卡片加柔和外阴影，增强粘土立体感
         shadow = QGraphicsDropShadowEffect(btn)
-        shadow.setBlurRadius(16)
-        shadow.setColor(QColor(0, 0, 0, 30))
-        shadow.setOffset(4, 4)
+        shadow.setBlurRadius(12)
+        shadow.setColor(QColor(0, 0, 0, 32))
+        shadow.setOffset(3, 3)
         btn.setGraphicsEffect(shadow)
-
         return btn
 
+    def _build_export_section(self):
+        frame, layout = self._create_section("数据导出")
+
+        self.scope_combo = QComboBox()
+        self.scope_combo.addItem("单日数据", "day")
+        self.scope_combo.addItem("日期范围", "range")
+        self.scope_combo.addItem("数据库副本", "database")
+        self.scope_combo.setFixedSize(150, 32)
+
+        self.format_combo = QComboBox()
+        self.format_combo.addItem("CSV", "csv")
+        self.format_combo.addItem("Excel", "excel")
+        self.format_combo.addItem("JSON", "json")
+        self.format_combo.setFixedSize(150, 32)
+
+        self.export_start_field = CalendarDateField(QDate.currentDate())
+        self.export_end_field = CalendarDateField(QDate.currentDate())
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
+        grid.addWidget(QLabel("导出内容"), 0, 0)
+        grid.addWidget(self.scope_combo, 0, 1)
+        grid.addWidget(QLabel("文件格式"), 0, 2)
+        grid.addWidget(self.format_combo, 0, 3)
+        grid.addWidget(QLabel("开始日期"), 1, 0)
+        grid.addWidget(self.export_start_field, 1, 1)
+        grid.addWidget(QLabel("结束日期"), 1, 2)
+        grid.addWidget(self.export_end_field, 1, 3)
+        grid.setColumnStretch(4, 1)
+
+        self.btn_export = QPushButton("导出数据")
+        self.btn_export.setObjectName("settingsExportButton")
+        self.btn_export.setFixedSize(104, 34)
+        self.btn_export.setCursor(Qt.PointingHandCursor)
+        self.btn_export.clicked.connect(self._on_export_clicked)
+        grid.addWidget(self.btn_export, 0, 4, 2, 1, Qt.AlignRight | Qt.AlignVCenter)
+        layout.addLayout(grid)
+
+        self.scope_combo.currentIndexChanged.connect(self._update_export_options)
+        self._update_export_options()
+        return frame
+
+    def _build_autostart_section(self):
+        frame, layout = self._create_section("开机自启动")
+        self.autostart_checkbox = ClayCheckBox("开机时自动启动 WovenDay")
+        self.autostart_checkbox.setChecked(self._initial_autostart)
+        layout.addWidget(self.autostart_checkbox)
+        return frame
+
+    def _build_tracking_section(self):
+        frame, layout = self._create_section("跟踪设置")
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(QLabel("最短持续时间："))
+        self.duration_spin = ClaySpinBox(1, 60, int(self.monitor.min_duration))
+        row.addWidget(self.duration_spin)
+        row.addWidget(QLabel("短于此时间的应用切换将被忽略，并合并到前一个应用。"))
+        row.addStretch()
+        layout.addLayout(row)
+        return frame
+
+    def _build_about_section(self):
+        frame, layout = self._create_section("关于 WovenDay · 织就光阴")
+        self.about_label = QLabel()
+        self.about_label.setObjectName("settingsAbout")
+        self.about_label.setWordWrap(True)
+        self.about_label.setTextFormat(Qt.RichText)
+        self.about_label.setOpenExternalLinks(True)
+        self.about_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self.about_label.setText(self._about_html(self.theme_manager.current))
+        layout.addWidget(self.about_label)
+        return frame
+
+    @staticmethod
+    def _about_html(t):
+        link_style = f"color: {t.accent_dark}; text-decoration: underline;"
+        repo = "https://github.com/McQueen979/WovenDay"
+        return (
+            "<p style='margin: 0 0 12px 0'>"
+            "版本：v0.1.0<br>"
+            "项目主页："
+            f"<a href='{repo}' style='{link_style}'>{repo} ↗</a><br>"
+            "问题反馈："
+            f"<a href='{repo}/issues' style='{link_style}'>GitHub Issues ↗</a>，"
+            "欢迎 Star、反馈与贡献"
+            "</p>"
+            "<p style='margin: 0 0 12px 0'>"
+            "本软件由 McQueen979 基于 MIT License 开源发布，官方版本可在 GitHub 仓库免费获取。"
+            "<br>若通过非官方渠道获得，请注意甄别。"
+            "</p>"
+            "<p style='margin: 0 0 12px 0'>"
+            f"© 2026 McQueen979 · "
+            f"<a href='{repo}/blob/main/LICENSE' style='{link_style}'>MIT License ↗</a>"
+            "</p>"
+            "<p style='margin: 0'>"
+            "本软件按“现状”提供，不保证无错误或适用于特定用途。"
+            "因使用本软件产生的风险由使用者自行承担。"
+            "</p>"
+        )
+
+    def _update_export_options(self):
+        scope = self.scope_combo.currentData()
+        is_database = scope == "database"
+        is_range = scope == "range"
+        self.export_start_field.setEnabled(not is_database)
+        self.export_end_field.setEnabled(not is_database and is_range)
+        self.format_combo.setEnabled(not is_database)
+
+    def _on_export_clicked(self):
+        scope = self.scope_combo.currentData()
+        start_date = self.export_start_field.date()
+        end_date = self.export_end_field.date()
+        if scope == "range" and start_date > end_date:
+            QMessageBox.warning(self, "日期范围无效", "开始日期不能晚于结束日期。")
+            return
+
+        date_start = start_date.toString("yyyy-MM-dd")
+        date_end = end_date.toString("yyyy-MM-dd")
+        file_format = self.format_combo.currentData()
+        if scope == "database":
+            file_path, _ = QFileDialog.getSaveFileName(
+                self, "导出数据库副本", "schedule_backup.db", "SQLite数据库 (*.db)")
+            if file_path and not file_path.lower().endswith(".db"):
+                file_path += ".db"
+        else:
+            if scope == "day":
+                date_hint = date_start
+                params = {"date_str": date_start}
+            else:
+                date_hint = f"{date_start}_{date_end}"
+                params = {"date_start": date_start, "date_end": date_end}
+            extensions = {"csv": ("CSV文件 (*.csv)", ".csv"),
+                          "excel": ("Excel文件 (*.xlsx)", ".xlsx"),
+                          "json": ("JSON文件 (*.json)", ".json")}
+            filter_text, extension = extensions[file_format]
+            file_path, _ = QFileDialog.getSaveFileName(
+                self, "导出数据", f"schedule_{date_hint}{extension}", filter_text)
+            if file_path and not file_path.lower().endswith(extension):
+                file_path += extension
+
+        if not file_path:
+            return
+        try:
+            if scope == "database":
+                self.exporter.export_sqlite(file_path)
+            else:
+                export_method = {
+                    "csv": self.exporter.export_csv,
+                    "excel": self.exporter.export_excel,
+                    "json": self.exporter.export_json,
+                }[file_format]
+                export_method(file_path, **params)
+            QMessageBox.information(self, "导出成功", f"数据已导出到:\n{file_path}")
+        except ImportError as error:
+            QMessageBox.warning(self, "缺少依赖", str(error))
+        except Exception as error:
+            QMessageBox.critical(self, "导出失败", f"导出时出错:\n{error}")
+
     def _on_theme_selected(self, key):
-        """用户点击主题卡片"""
-        self.theme_manager.set_theme(key)
-        self._update_selection()
-        # 立即应用新主题的对话框背景
-        self.setStyleSheet(self.theme_manager.dialog_style())
+        self._selected_theme = key
+        self.theme_manager.preview_theme(key)
+        self._update_theme_selection()
+
+    def _update_theme_selection(self):
+        for key, button in self.theme_buttons.items():
+            button.setChecked(key == self._selected_theme)
+
+    def _on_confirm(self):
+        autostart_checked = self.autostart_checkbox.isChecked()
+        if autostart_checked != self._initial_autostart:
+            success, error = self._set_autostart(autostart_checked)
+            if not success:
+                QMessageBox.warning(
+                    self, "设置失败", f"无法更新开机启动设置：\n{error}")
+                return
+            self._initial_autostart = autostart_checked
+
+        duration = self.duration_spin.value()
+        self.monitor.min_duration = duration
+        self.settings.set("min_duration", duration)
+        self.theme_manager.commit_theme(self._selected_theme)
+        self._committed = True
         self.accept()
 
-    def _update_selection(self):
-        """根据当前主题更新卡片选中状态"""
-        current = self.theme_manager.current_key
-        for key, button in self.theme_buttons.items():
-            button.setChecked(current == key)
+    def done(self, result):
+        if result != QDialog.Accepted and not self._committed:
+            self.theme_manager.preview_theme(self._original_theme)
+        try:
+            self.theme_manager.theme_changed.disconnect(self._apply_theme)
+        except (TypeError, RuntimeError):
+            pass
+        super().done(result)
+
+    def _apply_theme(self):
+        t = self.theme_manager.current
+        self.setStyleSheet(self._dialog_stylesheet(t))
+        self.export_start_field.apply_theme()
+        self.export_end_field.apply_theme()
+        self.duration_spin.apply_theme()
+        self.autostart_checkbox.update()
+        self.about_label.setText(self._about_html(t))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # 显示后重新应用一次，确保子窗口样式优先于主窗口样式表
+        self._apply_theme()
+        self._fit_dialog_height()
+        parent = self.parentWidget()
+        if parent is not None:
+            self.move(parent.frameGeometry().center() - self.rect().center())
+
+    def _fit_dialog_height(self):
+        """尽量完整展示全部设置项；屏幕较小时保留滚动"""
+        self.ensurePolished()
+        content = self._scroll.widget()
+        content_height = max(
+            content.sizeHint().height(), content.minimumSizeHint().height())
+        chrome = self.height() - self._scroll.viewport().height()
+        desired = content_height + chrome + 12
+        screen = QApplication.screenAt(self.geometry().center()) or QApplication.primaryScreen()
+        max_height = desired
+        if screen is not None:
+            max_height = max(480, screen.availableGeometry().height() - 60)
+        self.resize(self.width(), min(max(desired, 480), max_height))
+
+    def _dialog_stylesheet(self, t):
+        return f"""
+        QDialog {{
+            background-color: {t.bg_dark};
+        }}
+        QLabel {{
+            color: {t.text_primary};
+            font-family: {t.font_family};
+            font-size: 12px;
+        }}
+        QLabel#settingsTitle {{
+            color: {t.text_primary};
+            font-size: 18px;
+            font-weight: bold;
+        }}
+        QLabel#settingsSectionTitle {{
+            color: {t.text_primary};
+            font-size: 13px;
+            font-weight: bold;
+        }}
+        QLabel#settingsAbout {{
+            color: {t.text_secondary};
+            font-size: 12px;
+        }}
+        QFrame#settingsSection {{
+            background: transparent;
+            border: none;
+            border-radius: 0px;
+        }}
+        QScrollArea {{
+            background: transparent;
+            border: none;
+        }}
+        QWidget#settingsContent {{
+            background: transparent;
+        }}
+        QComboBox {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.bg_card}, stop:1 {t.bg_control});
+            color: {t.text_primary};
+            border: 1px solid {t.border};
+            border-radius: 10px;
+            padding: 0px 10px;
+            font-family: {t.font_family};
+            font-size: 12px;
+        }}
+        QComboBox:hover {{
+            border: 1px solid {t.accent_strong};
+        }}
+        QComboBox:disabled {{
+            color: {t.text_disabled};
+            border: 1px solid {t.border_dim};
+        }}
+        QComboBox::drop-down {{
+            border: none;
+            width: 24px;
+        }}
+        QComboBox QAbstractItemView {{
+            background-color: {t.bg_card};
+            color: {t.text_primary};
+            border: 1px solid {t.border};
+            border-radius: 10px;
+            selection-background-color: {t.selected_bg};
+            outline: none;
+        }}
+        QPushButton#settingsCancelButton {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.bg_card}, stop:1 {t.bg_control});
+            color: {t.text_secondary};
+            border: 1px solid {t.border};
+            border-radius: 12px;
+            font-family: {t.font_family};
+            font-size: 12px;
+            font-weight: bold;
+            padding: 0px;
+        }}
+        QPushButton#settingsCancelButton:hover {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.bg_card}, stop:1 {t.bg_control_hover});
+            color: {t.text_primary};
+            border: 1px solid {t.accent_strong};
+        }}
+        QPushButton#settingsConfirmButton {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.button_top}, stop:1 {t.button_bottom});
+            color: {t.button_text};
+            border: none;
+            border-radius: 12px;
+            font-family: {t.font_family};
+            font-size: 12px;
+            font-weight: bold;
+            padding: 0px;
+        }}
+        QPushButton#settingsConfirmButton:hover {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.button_hover_top}, stop:1 {t.button_top});
+        }}
+        QPushButton#settingsConfirmButton:pressed {{
+            background: {t.accent_dark};
+        }}
+        QPushButton#settingsExportButton {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.bg_card}, stop:1 {t.bg_control});
+            color: {t.text_secondary};
+            border: 1px solid {t.border};
+            border-radius: 10px;
+            font-family: {t.font_family};
+            font-size: 12px;
+            font-weight: bold;
+            padding: 0px;
+        }}
+        QPushButton#settingsExportButton:hover {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {t.bg_card}, stop:1 {t.bg_control_hover});
+            color: {t.text_primary};
+            border: 1px solid {t.accent_strong};
+        }}
+        QScrollBar:vertical {{
+            background: transparent;
+            width: 10px;
+            border: none;
+        }}
+        QScrollBar::handle:vertical {{
+            background: {t.bg_control};
+            border: 1px solid {t.border};
+            border-radius: 5px;
+            min-height: 24px;
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+            height: 0px;
+        }}
+        """
 
 
 class MainWindow(QMainWindow):
@@ -396,6 +1036,10 @@ class MainWindow(QMainWindow):
         self._storage_closed = False
         self._migrate_legacy_autostart()
         self._init_ui()
+        # 日历联动：周视图点日期进入日视图，点周数进入周视图
+        self.week_view.date_selected.connect(self._show_day_for_date)
+        self.day_view.week_selected.connect(self._show_week_for_date)
+        self.week_view.week_selected.connect(self._show_week_for_date)
         self._init_tray()
         self._init_refresh_timer()
 
@@ -404,13 +1048,13 @@ class MainWindow(QMainWindow):
 
     def _init_ui(self):
         """初始化主界面（无边框 + 自定义标题栏）"""
-        self.setWindowTitle("WovenDay · 织日 - 应用使用追踪")
+        self.setWindowTitle("WovenDay · 织就光阴 - 应用使用追踪")
         # 无边框窗口（保留任务栏图标、最大最小化按钮功能）
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint)
         self.setAttribute(Qt.WA_TranslucentBackground, False)
 
         # 设置窗口图标
-        self.setWindowIcon(QIcon(self._create_app_icon_pixmap(32)))
+        self.setWindowIcon(QIcon(app_icon_path()))
         self.setMinimumSize(1100, 750)
         self.resize(1200, 800)
 
@@ -452,14 +1096,12 @@ class MainWindow(QMainWindow):
         self.btn_day_tab.clicked.connect(lambda: self._switch_tab(0))
         self.btn_week_tab.clicked.connect(lambda: self._switch_tab(1))
 
-        # 设置按钮（与按天/按周按钮同尺寸、同间距、同样式）
+        # 设置按钮（与按天/按周按钮完全同尺寸、同间距、同样式）
         self.btn_settings = QPushButton("设置")
-        self.btn_settings.setToolTip("设置")
-        self.btn_settings.setFixedSize(88, 32)
-        self.btn_settings.setIcon(_create_gear_icon(self.theme_manager))
-        self.btn_settings.setIconSize(QSize(16, 16))
+        self.btn_settings.setToolTip("打开设置")
+        self.btn_settings.setFixedSize(104, 32)
         self.btn_settings.setCursor(Qt.PointingHandCursor)
-        self.btn_settings.clicked.connect(self._show_settings_menu_from)
+        self.btn_settings.clicked.connect(self._show_settings_dialog)
 
         self._header_buttons = (
             self.btn_day_tab, self.btn_week_tab, self.btn_settings)
@@ -487,24 +1129,27 @@ class MainWindow(QMainWindow):
         self.btn_day_tab.setChecked(index == 0)
         self.btn_week_tab.setChecked(index == 1)
 
-    def _show_settings_menu_from(self):
-        """从Tab栏设置按钮弹出设置菜单"""
-        btn = self.btn_settings
-        menu = self._create_settings_menu()
-        btn_pos = btn.mapToGlobal(btn.rect().bottomLeft())
-        menu.adjustSize()
-        menu_width = menu.sizeHint().width()
-        menu_height = menu.sizeHint().height()
-        screen = QApplication.screenAt(btn_pos) or QApplication.primaryScreen()
-        bounds = screen.availableGeometry()
-        x = min(max(btn_pos.x(), bounds.left()), bounds.right() - menu_width + 1)
-        y = btn_pos.y()
-        if y + menu_height > bounds.bottom() + 1:
-            y = btn.mapToGlobal(btn.rect().topLeft()).y() - menu_height
-        y = min(max(y, bounds.top()), bounds.bottom() - menu_height + 1)
-        btn_pos.setX(x)
-        btn_pos.setY(y)
-        menu.exec_(btn_pos)
+    def _show_settings_dialog(self):
+        """弹出一个浮动设置窗口，集中展示全部四项设置与软件说明"""
+        dialog = SettingsDialog(
+            self,
+            settings=self.settings,
+            monitor=self.monitor,
+            exporter=self.exporter,
+            autostart_enabled=self._is_autostart_enabled(),
+            set_autostart=self._set_autostart,
+        )
+        dialog.exec_()
+
+    def _show_day_for_date(self, date):
+        """从周视图日历点击日期：切换到日视图并显示该日期"""
+        self.day_view.set_date(date)
+        self._switch_tab(0)
+
+    def _show_week_for_date(self, date):
+        """从日历点击周数：切换到周视图并显示对应周"""
+        self.week_view.set_date(date)
+        self._switch_tab(1)
 
     def _apply_theme(self):
         """主题切换后统一刷新全局样式与各子视图"""
@@ -515,172 +1160,8 @@ class MainWindow(QMainWindow):
         header_style = self.theme_manager.secondary_btn_style()
         for button in self._header_buttons:
             button.setStyleSheet(header_style)
-        self.btn_settings.setIcon(_create_gear_icon(self.theme_manager))
-        self.setWindowIcon(QIcon(self._create_app_icon_pixmap(32)))
+        self.setWindowIcon(QIcon(app_icon_path()))
         self._update_tray_icon()
-
-    def _create_app_icon_pixmap(self, size):
-        """创建应用图标：主题色圆环 + 背景色中心"""
-        t = self.theme_manager
-        pixmap = QPixmap(size, size)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(t.accent)))
-        painter.drawEllipse(2, 2, size - 4, size - 4)
-        painter.setBrush(QBrush(QColor(t.bg_dark)))
-        inner = size // 3
-        offset = (size - inner) // 2
-        painter.drawEllipse(offset, offset, inner, inner)
-        painter.end()
-        return pixmap
-
-    def _create_settings_menu(self):
-        """创建设置下拉菜单"""
-        menu = QMenu(self)
-        menu.setStyleSheet(self.theme_manager.menu_style())
-
-        # 主题设置
-        theme_action = QAction("主题设置...", self)
-        theme_action.triggered.connect(self._show_theme_dialog)
-        menu.addAction(theme_action)
-
-        menu.addSeparator()
-
-        export_action = QAction("导出数据...", self)
-        export_action.triggered.connect(self._show_export_dialog)
-        menu.addAction(export_action)
-
-        menu.addSeparator()
-
-        # 开机启动选项
-        autostart_action = QAction("开机启动设置...", self)
-        autostart_action.triggered.connect(self._show_autostart_dialog)
-        menu.addAction(autostart_action)
-
-        menu.addSeparator()
-
-        # 跟踪设置选项
-        tracking_action = QAction("跟踪设置...", self)
-        tracking_action.triggered.connect(self._show_tracking_dialog)
-        menu.addAction(tracking_action)
-
-        return menu
-
-    def _show_theme_dialog(self):
-        """显示主题切换对话框"""
-        dialog = ThemeDialog(self)
-        dialog.exec_()
-
-    def _show_export_dialog(self):
-        """选择导出日期范围及格式，或导出完整数据库副本"""
-        dialog = QDialog(self)
-        dialog.setWindowTitle("导出数据")
-        dialog.setWindowFlags(dialog.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        dialog.setFixedSize(390, 240)
-        dialog.setStyleSheet(self.theme_manager.dialog_style())
-
-        layout = QVBoxLayout(dialog)
-        form = QGridLayout()
-        form.setHorizontalSpacing(10)
-        form.setVerticalSpacing(12)
-
-        scope_combo = QComboBox()
-        scope_combo.addItem("单日数据", "day")
-        scope_combo.addItem("日期范围", "range")
-        scope_combo.addItem("数据库副本", "database")
-        format_combo = QComboBox()
-        format_combo.addItem("CSV", "csv")
-        format_combo.addItem("Excel", "excel")
-        format_combo.addItem("JSON", "json")
-
-        start_date = QDateEdit(QDate.currentDate())
-        start_date.setCalendarPopup(True)
-        start_date.setDisplayFormat("yyyy-MM-dd")
-        end_date = QDateEdit(QDate.currentDate())
-        end_date.setCalendarPopup(True)
-        end_date.setDisplayFormat("yyyy-MM-dd")
-
-        form.addWidget(QLabel("导出内容"), 0, 0)
-        form.addWidget(scope_combo, 0, 1)
-        form.addWidget(QLabel("开始日期"), 1, 0)
-        form.addWidget(start_date, 1, 1)
-        form.addWidget(QLabel("结束日期"), 2, 0)
-        form.addWidget(end_date, 2, 1)
-        form.addWidget(QLabel("文件格式"), 3, 0)
-        form.addWidget(format_combo, 3, 1)
-        layout.addLayout(form)
-
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        cancel_button = QPushButton("取消")
-        export_button = QPushButton("继续")
-        buttons.addWidget(cancel_button)
-        buttons.addWidget(export_button)
-        layout.addLayout(buttons)
-        cancel_button.clicked.connect(dialog.reject)
-        export_button.clicked.connect(dialog.accept)
-
-        def update_export_options():
-            is_database = scope_combo.currentData() == "database"
-            is_range = scope_combo.currentData() == "range"
-            start_date.setEnabled(not is_database)
-            end_date.setEnabled(is_range)
-            format_combo.setEnabled(not is_database)
-
-        scope_combo.currentIndexChanged.connect(update_export_options)
-        update_export_options()
-
-        if dialog.exec_() != QDialog.Accepted:
-            return
-
-        scope = scope_combo.currentData()
-        date_start = start_date.date().toString("yyyy-MM-dd")
-        date_end = end_date.date().toString("yyyy-MM-dd")
-        if scope == "range" and start_date.date() > end_date.date():
-            QMessageBox.warning(self, "日期范围无效", "开始日期不能晚于结束日期。")
-            return
-
-        file_format = format_combo.currentData()
-        if scope == "database":
-            file_path, _ = QFileDialog.getSaveFileName(
-                self, "导出数据库副本", "schedule_backup.db", "SQLite数据库 (*.db)")
-            if file_path and not file_path.lower().endswith(".db"):
-                file_path += ".db"
-        else:
-            if scope == "day":
-                date_hint = date_start
-                params = {"date_str": date_start}
-            else:
-                date_hint = f"{date_start}_{date_end}"
-                params = {"date_start": date_start, "date_end": date_end}
-            extensions = {"csv": ("CSV文件 (*.csv)", ".csv"),
-                          "excel": ("Excel文件 (*.xlsx)", ".xlsx"),
-                          "json": ("JSON文件 (*.json)", ".json")}
-            filter_text, extension = extensions[file_format]
-            file_path, _ = QFileDialog.getSaveFileName(
-                self, "导出数据", f"schedule_{date_hint}{extension}", filter_text)
-            if file_path and not file_path.lower().endswith(extension):
-                file_path += extension
-
-        if not file_path:
-            return
-        try:
-            if scope == "database":
-                self.exporter.export_sqlite(file_path)
-            else:
-                export_method = {
-                    "csv": self.exporter.export_csv,
-                    "excel": self.exporter.export_excel,
-                    "json": self.exporter.export_json,
-                }[file_format]
-                export_method(file_path, **params)
-            QMessageBox.information(self, "导出成功", f"数据已导出到:\n{file_path}")
-        except ImportError as error:
-            QMessageBox.warning(self, "缺少依赖", str(error))
-        except Exception as error:
-            QMessageBox.critical(self, "导出失败", f"导出时出错:\n{error}")
 
     # ==================== 开机启动功能 ====================
 
@@ -886,121 +1367,13 @@ class MainWindow(QMainWindow):
             if key is not None:
                 winreg.CloseKey(key)
 
-    def _show_autostart_dialog(self):
-        """弹出开机启动设置对话框"""
-        dialog = QDialog(self)
-        dialog.setWindowTitle("开机启动设置")
-        dialog.setWindowFlags(dialog.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        dialog.setFixedSize(320, 150)
-        dialog.setStyleSheet(self.theme_manager.dialog_style())
-
-        layout = QVBoxLayout(dialog)
-        layout.setSpacing(12)
-
-        # 标题
-        title_label = QLabel("开机启动设置")
-        title_label.setStyleSheet(
-            f"color: {self.theme_manager.text_primary}; font-size: 15px; font-weight: bold;"
-        )
-        layout.addWidget(title_label)
-
-        # 复选框
-        checkbox = QCheckBox("开机时自动启动 WovenDay")
-        checkbox.setChecked(self._is_autostart_enabled())
-        layout.addWidget(checkbox)
-
-        # 按钮
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        ok_btn = QPushButton("确定")
-        cancel_btn = QPushButton("取消")
-        btn_layout.addWidget(ok_btn)
-        btn_layout.addWidget(cancel_btn)
-        layout.addLayout(btn_layout)
-
-        def on_ok():
-            success, error = self._set_autostart(checkbox.isChecked())
-            if not success:
-                QMessageBox.warning(dialog, "设置失败", f"无法更新开机启动设置：\n{error}")
-                return
-            status = "已开启" if checkbox.isChecked() else "已关闭"
-            QMessageBox.information(dialog, "设置成功", f"开机启动{status}。")
-            dialog.accept()
-
-        ok_btn.clicked.connect(on_ok)
-        cancel_btn.clicked.connect(dialog.reject)
-
-        dialog.exec_()
-
-    def _show_tracking_dialog(self):
-        """弹出跟踪设置对话框"""
-        from PyQt5.QtWidgets import QSpinBox
-
-        current_min_duration = int(self.monitor.min_duration)
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("跟踪设置")
-        dialog.setWindowFlags(dialog.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        dialog.setFixedSize(360, 180)
-        dialog.setStyleSheet(self.theme_manager.dialog_style())
-
-        layout = QVBoxLayout(dialog)
-        layout.setSpacing(12)
-
-        # 标题
-        title_label = QLabel("跟踪设置")
-        title_label.setStyleSheet(
-            f"color: {self.theme_manager.text_primary}; font-size: 15px; font-weight: bold;"
-        )
-        layout.addWidget(title_label)
-
-        # 最短持续时间设置
-        duration_layout = QHBoxLayout()
-        duration_label = QLabel("最短持续时间：")
-        duration_layout.addWidget(duration_label)
-
-        spinbox = QSpinBox()
-        spinbox.setRange(1, 60)
-        spinbox.setValue(current_min_duration)
-        spinbox.setSuffix(" 秒")
-        duration_layout.addWidget(spinbox)
-        duration_layout.addStretch()
-        layout.addLayout(duration_layout)
-
-        # 说明文字
-        hint_label = QLabel("短于此时间的应用切换将被忽略，合并到前一个应用")
-        hint_label.setStyleSheet(f"color: {self.theme_manager.text_muted}; font-size: 10px;")
-        layout.addWidget(hint_label)
-
-        # 按钮
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        ok_btn = QPushButton("确定")
-        cancel_btn = QPushButton("取消")
-        btn_layout.addWidget(ok_btn)
-        btn_layout.addWidget(cancel_btn)
-        layout.addLayout(btn_layout)
-
-        def on_ok():
-            new_duration = spinbox.value()
-            self.monitor.min_duration = new_duration
-            # 保存到设置文件
-            self.settings.set("min_duration", new_duration)
-            self.settings.save()
-            dialog.accept()
-
-        ok_btn.clicked.connect(on_ok)
-        cancel_btn.clicked.connect(dialog.reject)
-
-        dialog.exec_()
-
     # ==================== 系统托盘 ====================
 
     def _init_tray(self):
         """初始化系统托盘图标，使程序可以最小化到托盘"""
         self.tray_icon = QSystemTrayIcon(self)
         self._update_tray_icon()
-        self.tray_icon.setToolTip("WovenDay · 织日 - 应用使用追踪")
+        self.tray_icon.setToolTip("WovenDay · 织就光阴 - 应用使用追踪")
 
         tray_menu = QMenu()
         tray_menu.setStyleSheet(self.theme_manager.menu_style())
@@ -1021,19 +1394,8 @@ class MainWindow(QMainWindow):
         self.theme_manager.theme_changed.connect(self._update_tray_menu)
 
     def _update_tray_icon(self):
-        """根据当前主题绘制托盘图标"""
-        t = self.theme_manager
-        tray_pixmap = QPixmap(16, 16)
-        tray_pixmap.fill(QColor(0, 0, 0, 0))
-        painter = QPainter(tray_pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(t.accent)))
-        painter.drawEllipse(1, 1, 14, 14)
-        painter.setBrush(QBrush(QColor(t.bg_dark)))
-        painter.drawEllipse(5, 5, 6, 6)
-        painter.end()
-        self.tray_icon.setIcon(QIcon(tray_pixmap))
+        """设置系统托盘使用软件标志"""
+        self.tray_icon.setIcon(QIcon(app_icon_path()))
 
     def _update_tray_menu(self):
         """主题变化时刷新托盘菜单样式"""

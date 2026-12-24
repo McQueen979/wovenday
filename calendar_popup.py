@@ -12,18 +12,20 @@ from theme import current
 class CalendarPopup(QWidget):
     """自定义日历弹窗，暗色主题，周一开头，窄格子"""
 
-    def __init__(self, parent, selected_date, on_date_clicked):
+    def __init__(self, parent, selected_date, on_date_clicked, on_week_clicked=None):
         """
         初始化日历弹窗
         :param parent: 父控件
         :param selected_date: 当前选中日期
         :param on_date_clicked: 日期点击回调函数，参数为QDate
+        :param on_week_clicked: 周数点击回调函数，参数为周一日期QDate；为None时周数仅显示
         """
         super().__init__(parent, Qt.Popup)
         self.selected_date = QDate(selected_date)
         self.display_year = self.selected_date.year()
         self.display_month = self.selected_date.month()
         self.on_date_clicked = on_date_clicked
+        self.on_week_clicked = on_week_clicked
         self.date_buttons = []
         self._init_ui()
         self._update_display()
@@ -130,15 +132,35 @@ class CalendarPopup(QWidget):
             week_layout = QHBoxLayout()
             week_layout.setSpacing(1)
 
-            # 周数标签
-            week_num = current_date.weekNumber()
-            wn_label = QLabel(str(week_num[0]))
-            wn_label.setFixedSize(20, 20)
-            wn_label.setAlignment(Qt.AlignCenter)
-            wn_label.setStyleSheet(
-                f"color: {current.calendar_week_text}; font-size: 9px; background-color: {current.bg_dark};"
-            )
-            week_layout.addWidget(wn_label)
+            # 周数列（可点击时以按钮呈现，点击跳转到对应周）
+            week_start = QDate(current_date)
+            week_num = week_start.weekNumber()
+            if self.on_week_clicked is not None:
+                wn_btn = QPushButton(str(week_num[0]))
+                wn_btn.setFixedSize(20, 20)
+                wn_btn.setCursor(Qt.PointingHandCursor)
+                wn_btn.setToolTip(
+                    f"查看第 {week_num[0]} 周（{week_start.toString('yyyy-MM-dd')} 起）")
+                wn_btn.setStyleSheet(
+                    f"QPushButton {{ background-color: transparent; color: {current.calendar_week_text}; "
+                    f"border: 1px solid transparent; border-radius: 7px; font-size: 9px; padding: 0px; "
+                    f"font-family: {current.font_family}; font-weight: normal; }}"
+                    f"QPushButton:hover {{ background-color: {current.hover_bg}; color: {current.text_primary}; "
+                    f"border: 1px solid {current.accent_strong}; }}"
+                    f"QPushButton:pressed {{ background-color: {current.pressed_bg}; }}"
+                )
+                wn_btn.clicked.connect(
+                    lambda checked, d=week_start: self._on_week_clicked(d)
+                )
+                week_layout.addWidget(wn_btn)
+            else:
+                wn_label = QLabel(str(week_num[0]))
+                wn_label.setFixedSize(20, 20)
+                wn_label.setAlignment(Qt.AlignCenter)
+                wn_label.setStyleSheet(
+                    f"color: {current.calendar_week_text}; font-size: 9px; background-color: {current.bg_dark};"
+                )
+                week_layout.addWidget(wn_label)
 
             # 7天
             for day in range(7):
@@ -212,4 +234,9 @@ class CalendarPopup(QWidget):
     def _on_date_clicked(self, date):
         """日期点击事件"""
         self.on_date_clicked(date)
+        self.close()
+
+    def _on_week_clicked(self, week_start):
+        """周数点击事件"""
+        self.on_week_clicked(week_start)
         self.close()

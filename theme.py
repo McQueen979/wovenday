@@ -400,6 +400,28 @@ class ThemeManager(QObject):
             self._settings.save()
         self.theme_changed.emit()
 
+    def preview_theme(self, key):
+        """仅预览主题，不写入设置文件；取消设置时可无痕恢复"""
+        if key not in self._THEMES or key == self._current_key:
+            return
+        self._current_key = key
+        self.theme_changed.emit()
+
+    def commit_theme(self, key=None):
+        """确认主题：切换并持久化到设置文件"""
+        if key is not None:
+            if key not in self._THEMES:
+                return
+            changed = key != self._current_key
+            self._current_key = key
+        else:
+            changed = False
+        if self._settings:
+            self._settings.set("theme", self._current_key)
+            self._settings.save()
+        if changed:
+            self.theme_changed.emit()
+
     # 便捷访问器：theme_manager.text_primary 等价于 theme_manager.current.text_primary
     def __getattr__(self, name):
         return getattr(self.current, name)

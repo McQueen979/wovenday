@@ -12,7 +12,7 @@ from PyQt5.QtWidgets import (
     QSplitter, QFrame, QStyleOptionViewItem, QItemDelegate,
     QToolTip, QLineEdit, QMessageBox
 )
-from PyQt5.QtCore import Qt, QDate, QRectF, QPoint, QSize, QTimer
+from PyQt5.QtCore import Qt, QDate, QRectF, QPoint, QSize, QTimer, pyqtSignal
 from PyQt5.QtGui import QPainter, QColor, QFont, QPen, QBrush, QPixmap, QCursor, QIcon
 from PyQt5.QtWidgets import QStyle
 from calendar_popup import CalendarPopup
@@ -419,6 +419,8 @@ class PercentageDelegate(QItemDelegate):
 class DayView(QWidget):
     """日视图主界面，包含时间轴、文档详情和统计表"""
 
+    week_selected = pyqtSignal(QDate)
+
     def __init__(self, db, settings, parent=None):
         super().__init__(parent)
         self.db = db
@@ -679,7 +681,9 @@ class DayView(QWidget):
 
     def _show_calendar(self):
         """弹出日历选择器（自定义暗色主题）"""
-        calendar = CalendarPopup(self, self.current_date, self._on_calendar_date_clicked)
+        calendar = CalendarPopup(
+            self, self.current_date, self._on_calendar_date_clicked,
+            self._on_calendar_week_clicked)
         # 定位在日历按钮下方
         btn_pos = self.btn_calendar.mapToGlobal(self.btn_calendar.rect().bottomLeft())
         calendar.move(btn_pos)
@@ -687,8 +691,16 @@ class DayView(QWidget):
 
     def _on_calendar_date_clicked(self, date):
         """日历日期点击事件"""
-        self.current_date = date
-        self.date_display.setText(date.toString("yyyy-MM-dd"))
+        self.set_date(date)
+
+    def _on_calendar_week_clicked(self, week_start):
+        """日历周数点击事件：请求切换到周视图"""
+        self.week_selected.emit(week_start)
+
+    def set_date(self, date):
+        """切换到指定日期（供主窗口与日历联动调用）"""
+        self.current_date = QDate(date)
+        self.date_display.setText(self.current_date.toString("yyyy-MM-dd"))
         self._load_data()
 
     def _copy_day_summary(self):
